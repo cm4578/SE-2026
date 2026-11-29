@@ -302,7 +302,7 @@ Story 必須符合下列全部條件，才能移到 Done。
 
 ### Sprint Review
 
-向全組展示完成的 Story，由 PO 確認成果。未完成的由 PO 決定：Sprint 改成下一輪，或清空 Sprint 放回 Backlog。在 Sprint 紀錄 Issue 寫下本輪移到 Done 的張數，作為下一輪 Sprint Planning 的依據。
+向全組展示完成的 Story，由 PO 確認成果。未完成的卡由 PO 排進下一輪：Sprint 改成下一輪，Priority 與看板狀態不變，並列入下一輪的 Sprint 承諾。在 Sprint 紀錄 Issue 寫下本輪移到 Done 的張數，作為下一輪 Sprint Planning 的依據。
 
 ### Retrospective
 
