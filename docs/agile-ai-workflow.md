@@ -140,8 +140,9 @@ PO 決定與 AI 使用紀錄每天都會增加。放在 repo 要開 PR 才看得
 - 新開的 Issue 自動加入看板，狀態設為 AI Draft。條件是 `is:issue is:open -label:sprint-record`，所以貼了 `sprint-record` 的 Issue 不會加入。
 - 看板上的 Issue 新增子 Issue 時，子 Issue 也會自動加入。
 - PR 連結 Issue 時，卡片自動移到 In review。PR 開到 `develop`，GitHub 不會依 PR 內文的 `Refs` 或 `Closes` 建立連結，要在 PR 右側的 Development 手動連結。
+- 「Pull request merged」維持預設開啟，只作用在 PR 卡片：PR 合併後設為 Done。看板只自動加入 Issue，平常沒有 PR 卡片，所以不會移動 Issue 的卡片。
 - 卡片移到 Done 時，Issue 自動關閉。
-- 「Item closed」自動化已關閉，所以直接關閉 Issue 不會把卡片移到 Done。結案一律把卡片移到 Done，不要直接關閉 Issue。
+- 「Item closed」自動化已關閉，所以直接關閉 Issue 不會把卡片移到 Done。PO 驗收通過的卡移到 Done 結案，不要直接關閉 Issue。被拒絕的草稿以 "Close as not planned" 關閉，不移到 Done（見「PO 審查」）；Sprint 紀錄 Issue 不在看板上，Sprint 結束時直接關閉。
 
 ### 標籤
 
@@ -315,7 +316,7 @@ Story 起草與檢查的工具是 Claude Opus 5.5、GPT Astra 6.2／Sol 6.2。�
 | 列出遺漏的邊界情況、錯誤流程與非功能需求 | 決定範圍與優先順序，例如 MVP 要做什麼 |
 | 用 INVEST 檢查 Story，標出模糊用詞，拆分過大的 Story | 接受 Story，或判定是否通過驗收 |
 | 起草 UML 或程式、建議拆分 Task、摘要 Daily | 沒有人確認就 commit、push，或自動跑完整個流程 |
-| | 核准或合併 PR、關閉 issue |
+| | 核准或合併 PR、關閉 issue、把卡片移到 Done |
 | | 接收機密資料或個資 |
 
 ### 不採用 BMAD 的原因
