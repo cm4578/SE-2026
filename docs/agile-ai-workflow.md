@@ -55,7 +55,7 @@ flowchart TD
 | 成員 | 角色 | 職責 |
 |---|---|---|
 | `cm4578` | Product Owner（PO） | 決定優先順序，接受或拒絕 Story，驗收成果，審查對方的 PR |
-| `GaoJie0648` | Scrum Master（SM）＋ Developer | 維護看板、會議紀錄與 Wiki 的「AI 使用紀錄」，操作 AI 起草與檢查 Story、拆 Task、畫 UML |
+| `GaoJie0648` | Scrum Master（SM）＋ Developer | 維護看板、會議紀錄與 Wiki 的「AI 使用紀錄」，操作 AI 起草與檢查 Story、拆 Task、畫 UML、實作與測試 |
 
 兩人協作時要遵守：
 
