@@ -16,6 +16,8 @@ uv run python manage.py runserver
 
 - `uv sync` 依 `pyproject.toml` 與 `uv.lock` 建立 `.venv/` 並安裝套件。
 - `migrate` 會在專案根目錄產生本機資料庫 `db.sqlite3`，這個檔案不進 repo。
+- `uv run manage.py createsuperuser` 可用 Email 建立 Django 管理員帳號。
+- 若曾在這次變更前執行 `migrate`，請先備份並移走既有的 `db.sqlite3`，再執行 `migrate` 建立含自訂使用者模型的本機資料庫。
 - `SECRET_KEY` 優先讀取環境變數 `DJANGO_SECRET_KEY`，沒有設定時使用開發用金鑰，只能在本機開發使用。
 
 ## UML 設計圖
