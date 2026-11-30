@@ -6,7 +6,8 @@
   },
   "scripts": {
     "build": "npm run build:css -- --minify && node scripts/copy-flowbite.mjs",
-    "build:css": "tailwindcss -i ./frontend/input.css -o ./static/css/app.css"
+    "build:css": "tailwindcss -i ./frontend/input.css -o ./static/css/app.css",
+    "dev": "node scripts/dev.mjs"
   },
   "dependencies": {
     "flowbite": "4.0.2"
