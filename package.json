@@ -7,13 +7,18 @@
   "scripts": {
     "build": "npm run build:css -- --minify && node scripts/copy-flowbite.mjs",
     "build:css": "tailwindcss -i ./frontend/input.css -o ./static/css/app.css",
-    "dev": "node scripts/dev.mjs"
+    "dev": "node scripts/dev.mjs",
+    "lint": "uv run ruff check && uv run ruff format --check && npm run lint:templates -- --check && npm run lint:templates -- --lint && npm run prettier -- --check",
+    "format": "uv run ruff check --fix-only && uv run ruff format && npm run lint:templates -- --reformat --warn && npm run prettier -- --write",
+    "lint:templates": "uv run djlint .",
+    "prettier": "prettier \"{frontend,scripts}/**/*.{css,js,mjs,cjs,json}\" package.json"
   },
   "dependencies": {
     "flowbite": "4.0.2"
   },
   "devDependencies": {
     "@tailwindcss/cli": "4.3.5",
+    "prettier": "3.10.1",
     "tailwindcss": "4.3.5"
   }
 }

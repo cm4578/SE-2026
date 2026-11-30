@@ -23,6 +23,11 @@ npm run dev
 - 若曾在這次變更前執行 `migrate`，請先備份並移走既有的 `db.sqlite3`，再執行 `migrate` 建立含自訂使用者模型的本機資料庫。
 - `SECRET_KEY` 優先讀取環境變數 `DJANGO_SECRET_KEY`，沒有設定時使用開發用金鑰，只能在本機開發使用。
 
+## 開發檢查
+
+- `npm run lint` 檢查 Python、Django 模板與前端原始碼的格式及程式碼規則。
+- `npm run format` 套用格式，並自動修正 Ruff 可安全修正的問題。
+
 ## UML 設計圖
 
 [UML 詳細圖索引](docs/uml/README.md)收錄八張完整版，依結構圖與行為圖分類，提供 SVG、PNG 與 PlantUML 原始檔。
