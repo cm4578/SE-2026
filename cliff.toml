@@ -1,0 +1,41 @@
+[changelog]
+header = "# 更新紀錄\n\n"
+body = '''
+## {{ version | default(value="尚未發布") }}
+{% for group, changes in commits | group_by(attribute="group") %}
+### {{ group | striptags | trim }}
+{% for commit in changes %}
+- {% if commit.breaking %}**破壞性變更**　{% endif %}{{ commit.message }}
+    {%- for footer in commit.footers %}
+        {%- if footer.token == "Refs" and footer.separator == " #" and footer.value is matching("^[0-9]+$") %} [#{{ footer.value }}](https://github.com/cm4578/SE-2026/issues/{{ footer.value }})
+        {%- endif %}
+    {%- endfor %}
+    {%- if commit.breaking_description %}（{{ commit.breaking_description | replace(from="\n", to=" ") }}）{% endif %}
+{%- endfor %}
+{% endfor %}
+'''
+trim = true
+
+[git]
+conventional_commits = true
+filter_unconventional = true
+filter_commits = true
+tag_pattern = '^v[0-9]+\.[0-9]+\.[0-9]+$'
+# group_by 依字串排序，數字前綴決定順序，輸出時由模板移除。
+commit_parsers = [
+    { message = '^feat(?:\([a-z][a-z0-9]*(?:-[a-z0-9]+)*\))?!?: \S', group = "<!-- 01 --> 新功能" },
+    { message = '^fix(?:\([a-z][a-z0-9]*(?:-[a-z0-9]+)*\))?!?: \S', group = "<!-- 02 --> 錯誤修正" },
+    { message = '^perf(?:\([a-z][a-z0-9]*(?:-[a-z0-9]+)*\))?!?: \S', group = "<!-- 03 --> 效能" },
+    { message = '^refactor(?:\([a-z][a-z0-9]*(?:-[a-z0-9]+)*\))?!?: \S', group = "<!-- 04 --> 重構" },
+    { message = '^docs(?:\([a-z][a-z0-9]*(?:-[a-z0-9]+)*\))?!?: \S', group = "<!-- 05 --> 文件" },
+    { message = '^build(?:\([a-z][a-z0-9]*(?:-[a-z0-9]+)*\))?!?: \S', group = "<!-- 06 --> 建置" },
+    { message = '^ci(?:\([a-z][a-z0-9]*(?:-[a-z0-9]+)*\))?!?: \S', group = "<!-- 07 --> 持續整合" },
+    { message = '^style(?:\([a-z][a-z0-9]*(?:-[a-z0-9]+)*\))?!?: \S', group = "<!-- 08 --> 格式" },
+    { message = '^test(?:\([a-z][a-z0-9]*(?:-[a-z0-9]+)*\))?!?: \S', group = "<!-- 09 --> 測試" },
+    { message = '^chore(?:\([a-z][a-z0-9]*(?:-[a-z0-9]+)*\))?!?: \S', group = "<!-- 10 --> 維護" },
+    { message = '^revert(?:\([a-z][a-z0-9]*(?:-[a-z0-9]+)*\))?!?: \S', group = "<!-- 11 --> 還原" },
+]
+
+[bump]
+# 第一個里程碑的參考值。期中繳交與 hotfix 的版號由人依 GitFlow 決定。
+initial_tag = "v0.1.0"

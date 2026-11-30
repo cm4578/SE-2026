@@ -27,6 +27,8 @@ npm run dev
 
 - `npm run lint` 檢查 Python、Django 模板與前端原始碼的格式及程式碼規則。
 - `npm run format` 套用格式，並自動修正 Ruff 可安全修正的問題。
+- `npm run changelog` 預覽尚未發布的提交，`npm run version:suggest` 顯示參考版號。請依 GitFlow 第 7 節決定實際版號。
+- 在 `release/v版本號-描述` 分支手動執行 `npm run changelog:write`，以分支版號寫入 `CHANGELOG.md` 草稿。重跑會更新該版草稿，請在最後一次產生後審閱。
 
 ## UML 設計圖
 

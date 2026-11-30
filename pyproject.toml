@@ -10,6 +10,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "djlint==1.54.2",
+    "git-cliff==2.14.2",
     "ruff==0.17.6",
 ]
 
