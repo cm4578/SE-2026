@@ -15,5 +15,9 @@ class SettingsTests(SimpleTestCase):
         self.assertEqual(settings.MEDIA_URL, "/media/")
         self.assertEqual(settings.MEDIA_ROOT, settings.BASE_DIR / "media")
 
+    def test_project_templates_dir(self):
+        self.assertIn(settings.BASE_DIR / "templates", settings.TEMPLATES[0]["DIRS"])
+
     def test_apps_installed(self):
         self.assertIn("accounts", settings.INSTALLED_APPS)
+        self.assertIn("catalog", settings.INSTALLED_APPS)
