@@ -272,6 +272,8 @@ git fetch --prune
    ```
 
 2. release 分支上只能做發布前的收尾：修正錯字、更新版本與繳交資訊、修正最後檢查發現的小錯誤。**禁止加入新功能**，新功能留到下一個版本。這些收尾直接 commit 在 release 分支上，仍須依 4.2 節取得同意。
+
+   **建議**在收尾時執行 `npm run changelog:write`，產生本版的 `CHANGELOG.md` 草稿。重跑會取代本版草稿，所以在最後一次產生後，由人核對版號、變更內容與關聯 issue，必要時修改文字，再依 4.2 節取得同意後 commit。
 3. 取得同意後 push，並開 PR 到 `main`。PR 內文列出這個版本包含的 issue，每個 issue 一行 `Refs #N`：
 
    ```bash
