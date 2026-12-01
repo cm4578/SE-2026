@@ -34,10 +34,8 @@
   --text-4xl: 2.25rem;
   --text-4xl--line-height: 1.35;
 
-  /* 行高：內文 1.75、介面文字 1.5、標題 1.35 */
+  /* 行高：內文 1.75（leading-body）；介面文字 1.5、標題 1.35 已寫在上面的字級裡 */
   --leading-body: 1.75;
-  --leading-ui: 1.5;
-  --leading-title: 1.35;
 
   /* 圓角：照片 4px；按鈕、輸入框、選項、提示框 6px */
   --radius-xs: 4px;
