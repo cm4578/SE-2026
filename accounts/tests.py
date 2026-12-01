@@ -528,3 +528,68 @@ class LinksToOtherStoriesTests(TestCase):
         token = EmailVerification.objects.issue(create_user())
         response = self.client.get(reverse("accounts:verify_email", args=[token]))
         self.assertContains(response, f'href="{reverse("catalog:listing_create")}"')
+
+
+class EmailBannerTests(TestCase):
+    """驗收條件 6：Email 尚未驗證時，提示驗證後才能發布刊登。"""
+
+    text = "你的 Email 尚未驗證，驗證後才能發布刊登。"
+
+    def test_unverified_user_sees_banner_with_resend_button(self):
+        self.client.force_login(create_user())
+        response = self.client.get(reverse("catalog:home"))
+        self.assertContains(response, self.text)
+        self.assertContains(
+            response, f'action="{reverse("accounts:resend_verification")}"'
+        )
+
+    def test_verified_user_and_guest_do_not_see_banner(self):
+        self.assertNotContains(self.client.get(reverse("catalog:home")), self.text)
+        self.client.force_login(create_user(email_verified=True))
+        self.assertNotContains(self.client.get(reverse("catalog:home")), self.text)
+
+    def test_verification_pages_hide_banner(self):
+        """驗證信已寄出與驗證結果頁不顯示提示列（PO 決定 Q75）。"""
+        self.client.force_login(create_user())
+        verify_url = reverse("accounts:verify_email", args=["not-a-real-token"])
+        for url in [reverse("accounts:verification_sent"), verify_url]:
+            with self.subTest(url=url):
+                self.assertNotContains(self.client.get(url), self.text)
+
+
+class NavigationTests(TestCase):
+    url = reverse("catalog:home")
+
+    def test_guest_sees_register_link(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, f'href="{reverse("accounts:register")}"')
+
+    def test_logged_in_user_sees_nickname(self):
+        """登入後導覽列顯示暱稱（PO 決定 Q75）。"""
+        self.client.force_login(create_user())
+        response = self.client.get(self.url)
+        self.assertContains(response, "已登入：")
+        self.assertContains(response, 'title="小林的書櫃"')
+        self.assertNotContains(response, f'href="{reverse("accounts:register")}"')
+
+    def test_links_to_unbuilt_pages_are_hidden(self):
+        """登入、登出與發布刊登的頁面還沒建立時，導覽列不顯示這些連結。"""
+        self.assertNotContains(self.client.get(self.url), ">登入</a>")
+        self.client.force_login(create_user(email_verified=True))
+        response = self.client.get(self.url)
+        self.assertNotContains(response, "登出")
+        self.assertNotContains(response, "發布刊登</a>")
+
+
+@override_settings(ROOT_URLCONF="accounts.tests")
+class NavigationLinksToOtherStoriesTests(TestCase):
+    def test_guest_sees_login_link(self):
+        """登入後回到登入前的頁面（PO 決定 Q75）。"""
+        response = self.client.get(reverse("catalog:home"))
+        self.assertContains(response, f'href="{reverse("accounts:login")}?next=/"')
+
+    def test_logged_in_user_sees_publish_and_logout(self):
+        self.client.force_login(create_user(email_verified=True))
+        response = self.client.get(reverse("catalog:home"))
+        self.assertContains(response, f'href="{reverse("catalog:listing_create")}"')
+        self.assertContains(response, f'action="{reverse("accounts:logout")}"')
