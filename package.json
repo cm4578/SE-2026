@@ -5,7 +5,7 @@
     "node": "24.x"
   },
   "scripts": {
-    "build": "npm run build:css -- --minify && node scripts/copy-flowbite.mjs",
+    "build": "npm run build:css -- --minify && node scripts/copy-flowbite.mjs && node scripts/copy-fonts.mjs",
     "build:css": "tailwindcss -i ./frontend/input.css -o ./static/css/app.css",
     "dev": "node scripts/dev.mjs",
     "changelog": "uv run git-cliff --offline --unreleased",
@@ -17,6 +17,8 @@
     "prettier": "prettier \"{frontend,scripts}/**/*.{css,js,mjs,cjs,json}\" package.json"
   },
   "dependencies": {
+    "@fontsource-variable/noto-sans-tc": "5.3.1",
+    "@fontsource-variable/noto-serif-tc": "5.3.1",
     "flowbite": "4.0.2"
   },
   "devDependencies": {

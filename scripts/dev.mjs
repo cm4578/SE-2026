@@ -1,4 +1,5 @@
 import "./copy-flowbite.mjs";
+import "./copy-fonts.mjs";
 import { execFile, spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { setTimeout } from "node:timers/promises";
