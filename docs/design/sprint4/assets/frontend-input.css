@@ -1,0 +1,134 @@
+@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600&display=swap");
+@import "tailwindcss";
+@import "flowbite/src/themes/default";
+@plugin "flowbite/plugin";
+@source "../node_modules/flowbite";
+
+/*
+ * 二手書交易平台主題：覆寫 Flowbite 4 的主題變數。
+ * 整個檔案可直接取代 frontend/input.css：第一行載入思源黑體與思源宋體，
+ * 接著是專案原本的四行，下面是依風格指導覆寫的主題變數。
+ */
+@theme {
+  /* 字體：只有書名用宋體 */
+  --font-sans: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --font-body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --font-serif: "Noto Serif TC", "PingFang TC", "Microsoft JhengHei", serif;
+
+  /* 字級：14、16、18、21、24、36 px */
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.5;
+  --text-xl: 1.3125rem;
+  --text-xl--line-height: 1.35;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.35;
+  --text-4xl: 2.25rem;
+  --text-4xl--line-height: 1.35;
+
+  /* 行高：內文 1.75、介面文字 1.5、標題 1.35 */
+  --leading-body: 1.75;
+  --leading-ui: 1.5;
+  --leading-title: 1.35;
+
+  /* 圓角：照片 4px；按鈕、輸入框、選項、提示框 6px */
+  --radius-xs: 4px;
+  --radius-base: 6px;
+
+  /* 文字色 */
+  --color-heading: #22292e; /* 鉛筆黑 */
+  --color-body: #3d464c; /* 內文灰 */
+  --color-body-subtle: #5c666c; /* 次要灰 */
+  --color-fg-brand: #1e5546; /* 書衣綠：連結 */
+  --color-fg-brand-strong: #163f34;
+  --color-fg-success: #1e5546;
+  --color-fg-success-strong: #163f34;
+  --color-fg-danger: #b3261e;
+  --color-fg-danger-strong: #8c1d18;
+  --color-fg-warning: #6b4a00;
+  --color-fg-warning-subtle: #6b4a00;
+  --color-fg-disabled: #5c666c;
+
+  /* 底色 */
+  --color-neutral-primary-soft: #ffffff; /* 紙白 */
+  --color-neutral-primary: #ffffff;
+  --color-neutral-primary-medium: #ffffff;
+  --color-neutral-primary-strong: #ffffff;
+  --color-neutral-secondary-soft: #ffffff;
+  --color-neutral-secondary: #ffffff;
+  --color-neutral-secondary-medium: #ffffff;
+  --color-neutral-secondary-strong: #ffffff;
+  --color-neutral-secondary-strongest: #ffffff;
+  --color-neutral-tertiary-soft: #f3f5f4; /* 淺灰面 */
+  --color-neutral-tertiary: #f3f5f4;
+  --color-neutral-tertiary-medium: #f3f5f4;
+  --color-neutral-quaternary: #d5dbd8; /* 線條灰：刻度空格 */
+  --color-neutral-quaternary-medium: #d5dbd8;
+  --color-brand-softer: #e6f0ec; /* 書衣綠淺底 */
+  --color-brand-soft: #e6f0ec;
+  --color-brand: #1e5546; /* 書衣綠 */
+  --color-brand-medium: #1e5546;
+  --color-brand-strong: #163f34; /* 書衣綠 hover */
+  --color-success-soft: #e6f0ec;
+  --color-success: #1e5546;
+  --color-success-medium: #e6f0ec;
+  --color-success-strong: #163f34;
+  --color-danger-soft: #fceeed;
+  --color-danger: #b3261e;
+  --color-danger-medium: #fceeed;
+  --color-danger-strong: #8c1d18;
+  --color-warning-soft: #fff4d1;
+  --color-warning: #6b4a00;
+  --color-warning-medium: #fff4d1;
+  --color-warning-strong: #6b4a00;
+  --color-disabled: #f3f5f4;
+
+  /* 邊線 */
+  --color-default-subtle: #d5dbd8; /* 線條灰 */
+  --color-default: #d5dbd8;
+  --color-default-medium: #868f8b; /* 輸入框邊線 */
+  --color-default-strong: #868f8b;
+  --color-brand-subtle: #1e5546;
+  --color-success-subtle: #1e5546;
+  --color-danger-subtle: #b3261e;
+  --color-warning-subtle: #6b4a00;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-body);
+    background-color: #ffffff;
+  }
+  ::placeholder {
+    color: var(--color-body-subtle);
+  }
+  select:not([size]) {
+    background-image: url("data:image/svg+xml,%3csvg aria-hidden='true' xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 10 6'%3e%3cpath stroke='%235c666c' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m1 1 4 4 4-4'/%3e%3c/svg%3e");
+  }
+  input[type="file"] {
+    height: 2.75rem;
+  }
+  input[type="file"]::file-selector-button {
+    height: 100%;
+    padding: 0 1rem;
+    margin-inline-start: 0;
+    margin-inline-end: 1rem;
+    font-size: 1rem;
+    font-weight: 500;
+    color: var(--color-heading);
+    background: var(--color-neutral-tertiary);
+    border-inline-end: 1px solid var(--color-default);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation: none !important;
+      transition-duration: 0s !important;
+    }
+  }
+}

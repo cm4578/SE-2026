@@ -19,6 +19,7 @@
 | `git commit`、撰寫 PR 標題 | `docs/COMMIT_CONVENTION.md` |
 | 建立分支、push、開 PR、合併、打 tag | `docs/GITFLOW.md` |
 | 起草或檢查 User Story、Sprint Planning、畫 UML、整理 PO 決定、寫會議紀錄 | `docs/agile-ai-workflow.md` |
+| 實作或修改網站畫面（樣板、樣式） | `docs/design/sprint4/README.md`（畫面以設計稿為準） |
 
 本檔案只是摘要。細節與本檔案不同時，以上表的文件為準。
 
@@ -57,5 +58,6 @@
 | `docs/GITFLOW.md` | 分支、PR、發布與 hotfix 流程 |
 | `docs/agile-ai-workflow.md` | Agile + AI 工作流程 |
 | `docs/notes/` | 需求筆記與題目規格書 |
+| `docs/design/sprint4/` | Sprint 4 網頁設計稿：畫面 HTML、截圖、主題變數與網站圖示 |
 | [Wiki](https://github.com/cm4578/SE-2026/wiki) | PO 決定、AI 使用紀錄（不在 repo 的檔案裡） |
 | [技術棧決策](https://github.com/cm4578/SE-2026/wiki/技術棧決策) | Python Django 全端的選型與原因（Wiki） |
