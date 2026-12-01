@@ -15,7 +15,8 @@
    - 安裝字型套件：`npm install --save-exact @fontsource-variable/noto-sans-tc@5.3.1 @fontsource-variable/noto-serif-tc@5.3.1`。
    - 建置時把兩個套件 `files/` 裡的字型檔複製到 `static/css/files/`，做法同 `scripts/copy-flowbite.mjs`，並把 `/static/css/files/` 加進 `.gitignore`。Tailwind 會把字型的 CSS 併進 `static/css/app.css`，但不會改寫裡面的 `url(./files/...)`，所以字型檔要放在 `app.css` 旁邊。
 4. **`templates/base.html` 要調整結構。** 目前整頁包在 `<main class="mx-auto max-w-5xl px-6 py-12">` 裡；設計稿是整條的導覽列在最上面，下面是 Email 未驗證提示列（需要時才出現），再下面才是內容區。
-5. **網站圖示：** 把 `assets/favicon.svg` 和 `assets/apple-touch-icon.png` 放進 `static/`，並在 `base.html` 加上 `<link rel="icon">` 和 `<link rel="apple-touch-icon">`。
+5. **網站圖示：** 把 `assets/favicon.svg`、`assets/nav-icon.svg` 和 `assets/apple-touch-icon.png` 放進 `static/`，並在 `base.html` 加上 `<link rel="icon">` 和 `<link rel="apple-touch-icon">`。
+   畫面 HTML 裡導覽列的圖示是內嵌 SVG，寫死了 `fill="#1E5546"`，實作時不要照抄，改用圖示檔：導覽列用 `<img src="{% static 'nav-icon.svg' %}" alt="" width="32" height="32">`。`nav-icon.svg` 和 `favicon.svg` 是同一個圖形，只是顏色相反、四角有 6 px 圓角；導覽列是書衣綠底，直接放 `favicon.svg` 會看不出圖示的白底。
 6. `assets/design-preview.css` 和 `screens/*.html` 開頭的 Google Fonts 連結，只是讓畫面能直接用瀏覽器開啟預覽，不要放進專案。
 7. 書名、賣家暱稱、價格、Email 等範例資料都是虛構的；`href="#"` 是佔位，實作時換成 Django 的 `{% url %}`。
 
