@@ -10,10 +10,13 @@
 
 1. **畫面以 `screens/` 為準。** 每個畫面框有一個 HTML 檔和一張同名截圖。HTML 用的是 Flowbite 4 的元件結構和 Tailwind CSS 4 的 class，可以直接搬進 Django 樣板；截圖用來對照外觀。
 2. **手機版和桌面版要合成一份響應式樣板。** 設計稿每個寬度各畫一份（手機 375 px、桌面 1280 px），所以 HTML 裡沒有 `md:`、`lg:` 前綴。實作時以手機版為基礎，桌面版的差異加上 `lg:` 前綴；導覽列在 `md:` 以上就不收成漢堡選單。內容區最寬 1024 px（`max-w-5xl`），手機版左右留 16 px（`px-4`）。
-3. **主題只改 `frontend/input.css`。** 用 `assets/frontend-input.css` 整個取代它：第一行載入思源黑體和思源宋體，後面是依風格指導覆寫的 Flowbite 主題變數。樣板裡不要另外寫色碼。
+3. **主題只改 `frontend/input.css`。** 用 `assets/frontend-input.css` 整個取代它：前兩行載入思源黑體和思源宋體，後面是依風格指導覆寫的 Flowbite 主題變數。樣板裡不要另外寫色碼。
+   字型從自己的網站提供，不連到 Google Fonts。取代之前先做兩件事，否則建置會失敗：
+   - 安裝字型套件：`npm install --save-exact @fontsource-variable/noto-sans-tc@5.3.1 @fontsource-variable/noto-serif-tc@5.3.1`。
+   - 建置時把兩個套件 `files/` 裡的字型檔複製到 `static/css/files/`，做法同 `scripts/copy-flowbite.mjs`，並把 `/static/css/files/` 加進 `.gitignore`。Tailwind 會把字型的 CSS 併進 `static/css/app.css`，但不會改寫裡面的 `url(./files/...)`，所以字型檔要放在 `app.css` 旁邊。
 4. **`templates/base.html` 要調整結構。** 目前整頁包在 `<main class="mx-auto max-w-5xl px-6 py-12">` 裡；設計稿是整條的導覽列在最上面，下面是 Email 未驗證提示列（需要時才出現），再下面才是內容區。
 5. **網站圖示：** 把 `assets/favicon.svg` 和 `assets/apple-touch-icon.png` 放進 `static/`，並在 `base.html` 加上 `<link rel="icon">` 和 `<link rel="apple-touch-icon">`。
-6. `assets/design-preview.css` 只是讓 `screens/*.html` 能直接用瀏覽器開啟預覽，不要放進專案。
+6. `assets/design-preview.css` 和 `screens/*.html` 開頭的 Google Fonts 連結，只是讓畫面能直接用瀏覽器開啟預覽，不要放進專案。
 7. 書名、賣家暱稱、價格、Email 等範例資料都是虛構的；`href="#"` 是佔位，實作時換成 Django 的 `{% url %}`。
 
 ## 畫面清單
