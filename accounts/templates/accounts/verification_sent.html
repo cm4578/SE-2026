@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block email_banner %}
+    {# 這頁已經在說明驗證的事，不顯示「Email 尚未驗證」提示列（PO 決定 Q75）。 #}
+{% endblock email_banner %}
+{% block content %}
+    <div class="max-w-100">
+        {% for message in messages %}
+            {% include "includes/alert.html" with kind=message.level_tag message=message extra_class="mb-6" %}
+        {% endfor %}
+        <h1 class="text-2xl font-bold text-heading">請到信箱完成驗證</h1>
+        <p class="mt-4 text-base leading-body text-pretty text-body">
+            驗證信已寄到 <span class="font-medium text-heading">{{ user.email }}</span>，連結 24 小時內有效，只能使用一次。
+        </p>
+        <div class="mt-8 flex flex-wrap items-center gap-6">
+            <form method="post" action="{% url 'accounts:resend_verification' %}">
+                {% csrf_token %}
+                <button type="submit"
+                        class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none border-default-medium bg-neutral-primary text-heading hover:bg-neutral-tertiary">
+                    重寄驗證信
+                </button>
+            </form>
+            <a href="{% url 'catalog:home' %}"
+               class="rounded-xs font-medium text-fg-brand underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">回首頁</a>
+        </div>
+    </div>
+{% endblock content %}

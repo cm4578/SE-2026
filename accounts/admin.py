@@ -10,11 +10,18 @@ class UserAdmin(BaseUserAdmin):
     add_form = UserAdminCreationForm
     form = UserAdminChangeForm
     ordering = ["email"]
-    list_display = ["email", "first_name", "last_name", "is_staff"]
+    list_display = [
+        "email",
+        "nickname",
+        "first_name",
+        "last_name",
+        "email_verified",
+        "is_staff",
+    ]
     search_fields = ["email", "first_name", "last_name"]
     fieldsets = [
-        (None, {"fields": ["email", "password"]}),
-        ("個人資料", {"fields": ["first_name", "last_name"]}),
+        (None, {"fields": ["email", "password", "email_verified"]}),
+        ("個人資料", {"fields": ["nickname", "first_name", "last_name"]}),
         (
             "權限",
             {

@@ -1,0 +1,70 @@
+from django.contrib import messages
+from django.contrib.auth import login
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import redirect_to_login
+from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_POST
+
+from .emails import send_verification_email
+from .forms import RegistrationForm
+from .models import EmailVerification, VerificationResult
+
+# 驗證失敗時附重寄入口的結果（PO 決定 Q74）。
+RESENDABLE_RESULTS = {
+    VerificationResult.EXPIRED,
+    VerificationResult.REPLACED,
+    VerificationResult.INVALID,
+}
+
+
+def register(request):
+    if request.method == "POST":
+        form = RegistrationForm(request.POST)
+        user = form.save() if form.is_valid() else None
+        if user is not None:
+            send_verification_email(request, user)
+            # 註冊後自動登入，進到「請到信箱完成驗證」頁（PO 決定 Q75）。
+            login(request, user)
+            return redirect("accounts:verification_sent")
+    else:
+        form = RegistrationForm()
+    return render(request, "accounts/register.html", {"form": form})
+
+
+@login_required
+def verification_sent(request):
+    if request.user.email_verified:
+        return redirect("catalog:home")
+    return render(request, "accounts/verification_sent.html")
+
+
+@require_POST
+def resend_verification(request):
+    if not request.user.is_authenticated:
+        # 未登入時先登入，登入後回到可以重寄的頁面（PO 決定 Q74）。
+        return redirect_to_login(reverse("accounts:verification_sent"))
+    if request.user.email_verified:
+        return redirect("catalog:home")
+    # 重寄不限次數與間隔（PO 決定 Q78）。
+    send_verification_email(request, request.user)
+    messages.success(
+        request, "已重新寄出驗證信。先前的連結已失效，新連結 24 小時內有效。"
+    )
+    return redirect("accounts:verification_sent")
+
+
+def verify_email(request, token):
+    result = EmailVerification.objects.verify(token)
+    if (
+        result in RESENDABLE_RESULTS
+        and request.user.is_authenticated
+        and request.user.email_verified
+    ):
+        # 已完成驗證的人打開失效的連結，不提供重寄，只說明 Email 已完成驗證（Q74）。
+        result = VerificationResult.ALREADY_VERIFIED
+    return render(
+        request,
+        "accounts/verify_email.html",
+        {"result": result, "offers_resend": result in RESENDABLE_RESULTS},
+    )

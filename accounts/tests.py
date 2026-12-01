@@ -1,11 +1,24 @@
 import importlib
+import re
+from datetime import timedelta
 from io import StringIO
 
 from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import identify_hasher
+from django.core import mail
 from django.core.management import call_command
-from django.test import TestCase
+from django.http import HttpResponse
+from django.test import TestCase, override_settings
+from django.urls import include, path, reverse
+from django.utils import timezone
+
+from catalog import urls as catalog_urls
+
+from . import urls as accounts_urls
+from .forms import RegistrationForm
+from .models import EmailVerification, VerificationResult
 
 
 class UserModelTests(TestCase):
@@ -92,6 +105,7 @@ User = get_user_model()
 
 
 def create_user(email="reader@example.com", **extra_fields):
+    extra_fields.setdefault("nickname", "小林的書櫃")
     return User.objects.create_user(
         email=email, password="turtle-lamp-1984", **extra_fields
     )
@@ -115,3 +129,402 @@ class EmailCaseInsensitiveTests(TestCase):
         migration.lowercase_emails(apps, None)
         user.refresh_from_db()
         self.assertEqual(user.email, "mixed@example.com")
+
+
+REGISTER_DATA = {
+    "email": "Reader@Example.com",
+    "password": "turtle-lamp-1984",
+    "password_confirm": "turtle-lamp-1984",
+    "nickname": "  小林的書櫃  ",
+}
+
+
+def extract_token(message) -> str:
+    match = re.search(r"/accounts/email/verify/([^/\s]+)/", message.body)
+    return match.group(1)
+
+
+class RegistrationTests(TestCase):
+    url = reverse("accounts:register")
+
+    def test_register_page_renders(self):
+        response = self.client.get(self.url)
+        self.assertTemplateUsed(response, "accounts/register.html")
+        self.assertContains(response, "確認密碼")
+        self.assertContains(response, 'aria-label="顯示密碼"', count=2)
+        self.assertContains(response, "1–20 個字")
+        self.assertNotContains(response, "可以和別人重複")
+
+    def test_register_page_lists_password_rules(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, "密碼要符合以下規則：")
+        for rule in RegistrationForm.PASSWORD_RULES:
+            self.assertContains(response, f"<li>{rule}</li>", html=True)
+
+    def test_password_rules_match_settings(self):
+        """畫面列出的密碼規則對應 Django 內建的密碼驗證，設定改了規則也要跟著改。"""
+        validators = [
+            "UserAttributeSimilarityValidator",
+            "MinimumLengthValidator",
+            "CommonPasswordValidator",
+            "NumericPasswordValidator",
+        ]
+        self.assertEqual(
+            settings.AUTH_PASSWORD_VALIDATORS,
+            [
+                {"NAME": f"django.contrib.auth.password_validation.{name}"}
+                for name in validators
+            ],
+        )
+
+    def test_register_creates_unverified_user_and_sends_link(self):
+        """驗收條件 1：建立一般使用者帳號，Email 標記為未驗證，並寄送驗證連結。"""
+        response = self.client.post(self.url, REGISTER_DATA)
+
+        self.assertRedirects(response, reverse("accounts:verification_sent"))
+        user = User.objects.get()
+        self.assertEqual(user.email, "reader@example.com")
+        self.assertEqual(user.nickname, "小林的書櫃")
+        self.assertFalse(user.email_verified)
+        self.assertFalse(user.is_staff)
+        self.assertFalse(user.is_superuser)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["reader@example.com"])
+        token = extract_token(mail.outbox[0])
+        verify_url = reverse("accounts:verify_email", args=[token])
+        self.assertIn(f"http://testserver{verify_url}", mail.outbox[0].body)
+
+    def test_console_output_shows_readable_link(self):
+        """終端機印出的信件要看得到連結，才能照 PO 決定 Q69 驗收。"""
+        self.client.post(self.url, REGISTER_DATA)
+        message = mail.outbox[0]
+        printed = message.message().as_bytes().decode()
+        self.assertIn("Content-Transfer-Encoding: 8bit", printed)
+        verify_url = reverse("accounts:verify_email", args=[extract_token(message)])
+        self.assertIn(verify_url, printed)
+
+    def test_register_logs_user_in(self):
+        """註冊後自動登入（PO 決定 Q75）。"""
+        self.client.post(self.url, REGISTER_DATA)
+        response = self.client.get(reverse("accounts:verification_sent"))
+        self.assertEqual(response.wsgi_request.user, User.objects.get())
+
+    def test_password_is_hashed(self):
+        """驗收條件 4：密碼以雜湊值保存。"""
+        self.client.post(self.url, REGISTER_DATA)
+        user = User.objects.get()
+        self.assertNotEqual(user.password, REGISTER_DATA["password"])
+        identify_hasher(user.password)
+        self.assertTrue(user.check_password(REGISTER_DATA["password"]))
+
+    def test_missing_fields_are_rejected(self):
+        """驗收條件 2：缺少 Email、密碼或暱稱時拒絕建立帳號。"""
+        response = self.client.post(
+            self.url, {"email": "", "password": "", "nickname": "   "}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "請填寫 Email")
+        self.assertContains(response, "請填寫密碼")
+        self.assertContains(response, "請填寫確認密碼")
+        self.assertContains(response, "請填寫暱稱")
+        self.assertFalse(User.objects.exists())
+        self.assertEqual(mail.outbox, [])
+
+    def test_nickname_must_be_1_to_20_characters(self):
+        """驗收條件 2：暱稱去除頭尾空白後須為 1–20 個字元（#13 的規則）。"""
+        cases = [("書", True), ("書" * 20, True), (" " + "書" * 20 + " ", True)]
+        cases.append(("書" * 21, False))
+        for index, (nickname, accepted) in enumerate(cases):
+            with self.subTest(nickname=nickname):
+                data = {**REGISTER_DATA, "email": f"reader{index}@example.com"}
+                self.client.post(self.url, {**data, "nickname": nickname})
+                exists = User.objects.filter(email=data["email"]).exists()
+                self.assertEqual(exists, accepted)
+
+    def test_invalid_email_is_rejected(self):
+        self.client.post(self.url, {**REGISTER_DATA, "email": "not-an-email"})
+        self.assertFalse(User.objects.exists())
+
+    def test_password_errors_explain_the_rule(self):
+        """密碼沒有通過 Django 內建驗證時，說明是哪條規則、要怎麼改。"""
+        cases = {
+            "tur-1": "密碼太短，請輸入至少 8 個字元",
+            "20261201": "密碼不能全是數字，請加入英文字母或符號",
+            "password": "這個密碼太常見，請換一個不容易被猜到的密碼",
+            "reader@example": "密碼和你的 Email 太像，請換一個密碼",
+        }
+        for password, message in cases.items():
+            with self.subTest(password=password):
+                data = {**REGISTER_DATA, "password": password}
+                data["password_confirm"] = password
+                response = self.client.post(self.url, data)
+                self.assertIn(message, response.context["form"].errors["password"])
+                self.assertFalse(User.objects.exists())
+
+    def test_password_confirm_must_match(self):
+        data = {**REGISTER_DATA, "password_confirm": "turtle-lamp-1985"}
+        response = self.client.post(self.url, data)
+        self.assertEqual(
+            response.context["form"].errors["password_confirm"],
+            ["兩次輸入的密碼不一樣，請再輸入一次"],
+        )
+        self.assertFalse(User.objects.exists())
+
+    def test_registered_email_is_rejected_even_if_unverified(self):
+        """驗收條件 5：同一個 Email 不能再註冊，原帳號未驗證也一樣；不分大小寫。"""
+        create_user(email="reader@example.com")
+        for email in ["reader@example.com", "READER@example.com"]:
+            with self.subTest(email=email):
+                response = self.client.post(self.url, {**REGISTER_DATA, "email": email})
+                self.assertContains(response, "這個 Email 已經註冊過")
+                self.assertEqual(User.objects.count(), 1)
+
+    def test_save_handles_email_taken_after_validation(self):
+        form = RegistrationForm(REGISTER_DATA)
+        self.assertTrue(form.is_valid())
+        create_user(email="reader@example.com")
+        self.assertIsNone(form.save())
+        self.assertEqual(form.errors["email"], ["這個 Email 已經註冊過"])
+
+
+class VerifyEmailTests(TestCase):
+    def setUp(self):
+        self.user = create_user()
+        self.token = EmailVerification.objects.issue(self.user)
+
+    def verify(self, token=None):
+        url = reverse("accounts:verify_email", args=[token or self.token])
+        return self.client.get(url)
+
+    def age_link(self, hours, minutes=0):
+        EmailVerification.objects.filter(user=self.user).update(
+            sent_at=timezone.now() - timedelta(hours=hours, minutes=minutes)
+        )
+
+    def test_valid_link_verifies_email(self):
+        """驗收條件 3：24 小時內有效且未使用的連結，Email 標記為已驗證。"""
+        response = self.verify()
+        self.assertContains(response, "Email 驗證完成")
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.email_verified)
+
+    def test_link_can_only_be_used_once(self):
+        """驗收條件 3：連結只能成功使用一次。"""
+        self.verify()
+        response = self.verify()
+        self.assertEqual(response.context["result"], VerificationResult.USED)
+        self.assertContains(response, "這個驗證連結已經使用過，你的 Email 已完成驗證。")
+        self.assertNotContains(response, "重寄驗證信")
+
+    def test_link_expires_24_hours_after_sending(self):
+        """驗收條件 3：逾期的連結不能完成驗證。"""
+        self.age_link(hours=24)
+        response = self.verify()
+        self.assertContains(response, "這個驗證連結已超過 24 小時，已經失效。")
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.email_verified)
+
+    def test_link_is_valid_just_before_24_hours(self):
+        self.age_link(hours=23, minutes=59)
+        self.assertEqual(self.verify().context["result"], VerificationResult.VERIFIED)
+
+    def test_replaced_link_cannot_verify(self):
+        """驗收條件 3、7：重寄後舊連結立即失效，新連結可以完成驗證。"""
+        new_token = EmailVerification.objects.issue(self.user)
+        response = self.verify()
+        self.assertContains(
+            response,
+            "你已重新寄出驗證信，這個舊連結已失效，請使用最新一封信裡的連結。",
+        )
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.email_verified)
+        self.assertEqual(
+            self.verify(new_token).context["result"], VerificationResult.VERIFIED
+        )
+
+    def test_unknown_link(self):
+        response = self.verify("not-a-real-token")
+        self.assertContains(response, "找不到這個驗證連結，請確認網址是否完整。")
+
+    def test_failed_link_offers_resend_when_logged_in(self):
+        """逾期、被取代與無效時附重寄入口，已登入直接重寄（PO 決定 Q74）。"""
+        self.client.force_login(self.user)
+        self.age_link(hours=25)
+        resend_url = reverse("accounts:resend_verification")
+        for token in [self.token, "not-a-real-token"]:
+            with self.subTest(token=token):
+                response = self.verify(token)
+                self.assertTrue(response.context["offers_resend"])
+                self.assertContains(response, f'action="{resend_url}"')
+
+    def test_failed_link_has_no_resend_form_when_logged_out(self):
+        self.age_link(hours=25)
+        response = self.verify()
+        self.assertTrue(response.context["offers_resend"])
+        self.assertNotContains(response, reverse("accounts:resend_verification"))
+
+    def test_verified_user_opening_stale_link(self):
+        """已完成驗證的人打開失效連結時，不提供重寄（PO 決定 Q74）。"""
+        new_token = EmailVerification.objects.issue(self.user)
+        self.verify(new_token)
+        self.client.force_login(self.user)
+        for token in [self.token, "not-a-real-token"]:
+            with self.subTest(token=token):
+                response = self.verify(token)
+                self.assertContains(
+                    response, "你的 Email 已經完成驗證，不需要再使用這個連結。"
+                )
+                self.assertFalse(response.context["offers_resend"])
+
+
+class VerificationSentPageTests(TestCase):
+    url = reverse("accounts:verification_sent")
+
+    def test_shows_email_and_resend_button(self):
+        self.client.force_login(create_user())
+        response = self.client.get(self.url)
+        self.assertContains(response, "請到信箱完成驗證")
+        self.assertContains(response, "reader@example.com")
+        self.assertContains(
+            response, f'action="{reverse("accounts:resend_verification")}"'
+        )
+
+    def test_requires_login(self):
+        response = self.client.get(self.url)
+        self.assertRedirects(
+            response,
+            f"{settings.LOGIN_URL}?next={self.url}",
+            fetch_redirect_response=False,
+        )
+
+    def test_verified_user_goes_home(self):
+        self.client.force_login(create_user(email_verified=True))
+        self.assertRedirects(self.client.get(self.url), reverse("catalog:home"))
+
+
+class ResendVerificationTests(TestCase):
+    url = reverse("accounts:resend_verification")
+
+    def setUp(self):
+        self.user = create_user()
+        self.old_token = EmailVerification.objects.issue(self.user)
+        self.client.force_login(self.user)
+
+    def test_resend_sends_new_link_and_invalidates_old(self):
+        """驗收條件 7：寄出新連結，舊連結立即失效。"""
+        before = timezone.now()
+        response = self.client.post(self.url)
+
+        self.assertRedirects(response, reverse("accounts:verification_sent"))
+        self.assertEqual(len(mail.outbox), 1)
+        new_token = extract_token(mail.outbox[0])
+        self.assertNotEqual(new_token, self.old_token)
+        old = self.user.email_verifications.get(replaced_at__isnull=False)
+        new = self.user.email_verifications.get(replaced_at__isnull=True)
+        # 新連結自寄出起重新計時 24 小時。
+        self.assertGreaterEqual(new.sent_at, before)
+        self.assertGreaterEqual(old.replaced_at, before)
+        verify = reverse("accounts:verify_email", args=[self.old_token])
+        response = self.client.get(verify)
+        self.assertEqual(response.context["result"], VerificationResult.REPLACED)
+        verify = reverse("accounts:verify_email", args=[new_token])
+        response = self.client.get(verify)
+        self.assertEqual(response.context["result"], VerificationResult.VERIFIED)
+
+    def test_resend_shows_confirmation(self):
+        response = self.client.post(self.url, follow=True)
+        self.assertContains(
+            response, "已重新寄出驗證信。先前的連結已失效，新連結 24 小時內有效。"
+        )
+
+    def test_resend_has_no_limit(self):
+        """重寄不限次數與間隔（PO 決定 Q78）。"""
+        for _ in range(3):
+            self.client.post(self.url)
+        self.assertEqual(len(mail.outbox), 3)
+        pending = self.user.email_verifications.filter(replaced_at__isnull=True)
+        self.assertEqual(pending.count(), 1)
+
+    def test_resend_requires_post(self):
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+
+    def test_logged_out_user_is_sent_to_login(self):
+        self.client.logout()
+        response = self.client.post(self.url)
+        sent_url = reverse("accounts:verification_sent")
+        self.assertRedirects(
+            response,
+            f"{settings.LOGIN_URL}?next={sent_url}",
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(mail.outbox, [])
+
+    def test_verified_user_cannot_resend(self):
+        User.objects.filter(pk=self.user.pk).update(email_verified=True)
+        response = self.client.post(self.url)
+        self.assertRedirects(response, reverse("catalog:home"))
+        self.assertEqual(mail.outbox, [])
+
+
+class LinksToUnbuiltPagesTests(TestCase):
+    def test_login_link_is_hidden(self):
+        """登入頁（#12）還沒建立時，不顯示登入的連結。"""
+        response = self.client.get(reverse("accounts:register"))
+        self.assertNotContains(response, "已經有帳號？")
+
+
+def stub_page(request):
+    return HttpResponse()
+
+
+# 模擬 #12、#15 建立登入、登出與發布刊登頁面後的網址，
+# 確認頁面會連到這些網址名稱。
+urlpatterns = [
+    path(
+        "accounts/",
+        include(
+            (
+                [
+                    *accounts_urls.urlpatterns,
+                    path("login/", stub_page, name="login"),
+                    path("logout/", stub_page, name="logout"),
+                ],
+                "accounts",
+            )
+        ),
+    ),
+    path(
+        "",
+        include(
+            (
+                [
+                    *catalog_urls.urlpatterns,
+                    path("listings/new/", stub_page, name="listing_create"),
+                ],
+                "catalog",
+            )
+        ),
+    ),
+]
+
+
+@override_settings(ROOT_URLCONF="accounts.tests")
+class LinksToOtherStoriesTests(TestCase):
+    def test_register_page_links_to_login(self):
+        response = self.client.get(reverse("accounts:register"))
+        self.assertContains(response, "已經有帳號？")
+        self.assertContains(response, f'href="{reverse("accounts:login")}"')
+
+    def test_logged_out_user_can_log_in_to_resend(self):
+        """未登入時先登入，登入後回到這頁再重寄（PO 決定 Q74）。"""
+        verify_url = reverse("accounts:verify_email", args=["not-a-real-token"])
+        response = self.client.get(verify_url)
+        self.assertContains(response, "登入後重寄")
+        self.assertContains(
+            response, f'href="{reverse("accounts:login")}?next={verify_url}"'
+        )
+
+    def test_success_page_links_to_publish(self):
+        token = EmailVerification.objects.issue(create_user())
+        response = self.client.get(reverse("accounts:verify_email", args=[token]))
+        self.assertContains(response, f'href="{reverse("catalog:listing_create")}"')
