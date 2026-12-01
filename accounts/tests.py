@@ -1,5 +1,7 @@
+import importlib
 from io import StringIO
 
+from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
@@ -84,3 +86,32 @@ class CreateSuperuserCommandTests(TestCase):
         )
         admin = get_user_model().objects.get(email="admin@example.com")
         self.assertTrue(admin.is_superuser)
+
+
+User = get_user_model()
+
+
+def create_user(email="reader@example.com", **extra_fields):
+    return User.objects.create_user(
+        email=email, password="turtle-lamp-1984", **extra_fields
+    )
+
+
+class EmailCaseInsensitiveTests(TestCase):
+    """Email 比對不分大小寫（PO 決定 Q70）。"""
+
+    def test_create_user_stores_lowercase_email(self):
+        user = create_user(email="Alice@Example.COM")
+        self.assertEqual(user.email, "alice@example.com")
+
+    def test_get_by_natural_key_ignores_case(self):
+        user = create_user(email="alice@example.com")
+        self.assertEqual(User.objects.get_by_natural_key("ALICE@example.com"), user)
+
+    def test_migration_lowercases_existing_emails(self):
+        user = create_user(email="mixed@example.com")
+        User.objects.filter(pk=user.pk).update(email="Mixed@Example.COM")
+        migration = importlib.import_module("accounts.migrations.0002_lowercase_emails")
+        migration.lowercase_emails(apps, None)
+        user.refresh_from_db()
+        self.assertEqual(user.email, "mixed@example.com")
