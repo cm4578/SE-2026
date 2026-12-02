@@ -21,6 +21,10 @@ class UserManager(BaseUserManager):
     def get_by_natural_key(self, username: str | None) -> "User":
         return super().get_by_natural_key(self.normalize_email(username))
 
+    async def aget_by_natural_key(self, username: str | None) -> "User":
+        # 非同步登入（aauthenticate）用這個方法查帳號，Email 也要先轉小寫。
+        return await super().aget_by_natural_key(self.normalize_email(username))
+
     def _create_user(self, email: str, password: str | None, **extra_fields) -> "User":
         if not email:
             raise ValueError("必須提供 Email")

@@ -3,6 +3,7 @@ import re
 from datetime import timedelta
 from io import StringIO
 
+from asgiref.sync import async_to_sync
 from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -147,6 +148,12 @@ class EmailCaseInsensitiveTests(TestCase):
     def test_get_by_natural_key_ignores_case(self):
         user = create_user(email="alice@example.com")
         self.assertEqual(User.objects.get_by_natural_key("ALICE@example.com"), user)
+
+    def test_aget_by_natural_key_ignores_case(self):
+        """非同步登入（aauthenticate）查帳號時，Email 也不分大小寫。"""
+        user = create_user(email="alice@example.com")
+        aget_by_natural_key = async_to_sync(User.objects.aget_by_natural_key)
+        self.assertEqual(aget_by_natural_key("ALICE@example.com"), user)
 
     def test_database_rejects_emails_differing_only_in_case(self):
         """沒經過 UserManager 直接寫入時，資料庫也擋下只差大小寫的 Email。"""
