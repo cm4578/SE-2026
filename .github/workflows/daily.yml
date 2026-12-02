@@ -26,9 +26,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: .github/scripts
+          # 只呼叫 GitHub API，不需要 git 憑證
+          persist-credentials: false
 
       - name: 整理看板並貼到 Sprint 紀錄
         run: node .github/scripts/daily.mjs
