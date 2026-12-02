@@ -89,6 +89,11 @@ DATABASES = {
 
 AUTH_USER_MODEL = "accounts.User"
 
+# 登入頁沿用預設的 LOGIN_URL（/accounts/login/）。
+# 登入前沒有頁面可以回去時回首頁，登出後也回首頁（PO 決定 Q75）。
+LOGIN_REDIRECT_URL = "catalog:home"
+LOGOUT_REDIRECT_URL = "catalog:home"
+
 
 # Password validation
 # https://docs.djangoproject.com/en/6.1/ref/settings/#auth-password-validators

@@ -2,12 +2,13 @@
     表單的輸入框（設計稿 04 註冊、00 訊息的表單錯誤）。
     field：表單欄位；type：input 的 type；autocomplete：瀏覽器自動填入的種類；
     hint：欄位下方的提示（選填）；password_rules：列在密碼欄下方的密碼規則（選填）；
-    password_toggle：密碼欄右側加上顯示或隱藏密碼的眼睛圖示，頁面要另外載入 accounts/password-toggle.js。
+    password_toggle：密碼欄右側加上顯示或隱藏密碼的眼睛圖示，頁面要另外載入 accounts/password-toggle.js；
+    hide_required_mark：必填欄位的標籤旁不顯示「必填」（選填），例如設計稿 07 登入。
 {% endcomment %}
 <div>
     <label class="mb-2 block text-base font-medium text-heading"
            for="{{ field.id_for_label }}">
-        {{ field.label }}{% if field.field.required %}<span class="ms-2 text-sm font-normal text-body-subtle">必填</span>{% endif %}
+        {{ field.label }}{% if field.field.required and not hide_required_mark %}<span class="ms-2 text-sm font-normal text-body-subtle">必填</span>{% endif %}
     </label>
     <div {% if password_toggle %}class="relative"{% endif %}>
         <input type="{{ type }}" id="{{ field.id_for_label }}" name="{{ field.html_name }}" {% if type != "password" %}value="{{ field.value|default_if_none:'' }}"{% endif %} autocomplete="{{ autocomplete }}" {% if field.field.required %}required{% endif %} {% if field.errors %}aria-invalid="true"{% endif %} {% if field.errors or hint or password_rules %}aria-describedby="{% if field.errors %}{{ field.id_for_label }}-error{% endif %}{% if hint %}{% if field.errors %} {% endif %}{{ field.id_for_label }}-hint{% endif %}{% if password_rules %}{% if field.errors or hint %} {% endif %}{{ field.id_for_label }}-rules{% endif %}"{% endif %} class="block h-11 w-full rounded-base border bg-neutral-primary text-base text-body {% if field.errors %}border-danger{% else %}border-default-medium{% endif %} {% if password_toggle %}ps-3 pe-12{% else %}px-3{% endif %} {% if field.errors %}ring-1 ring-danger focus:border-danger focus:ring-danger{% else %}focus:border-brand focus:ring-1 focus:ring-brand{% endif %}">

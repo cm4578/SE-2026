@@ -1,0 +1,14 @@
+{% load static %}
+{% comment %}
+    導覽列左側的網站圖示與站名，連到首頁。
+    extra_class：額外的 class（選填），例如只放站名的導覽列用 h-11。
+{% endcomment %}
+<a href="{% url 'catalog:home' %}"
+   class="flex items-center gap-3 rounded-xs text-lg font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white {{ extra_class }}">
+    <img src="{% static 'nav-icon.svg' %}"
+         alt=""
+         width="32"
+         height="32"
+         class="shrink-0">
+    二手書交易平台
+</a>
