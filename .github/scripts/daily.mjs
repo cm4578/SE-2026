@@ -326,8 +326,16 @@ const byPriority = (a, b) =>
     (PRIORITY_RANK[norm(b.priority)] ?? 9) ||
   (a.number ?? 1e9) - (b.number ?? 1e9);
 
+// 標題、Sprint Goal、分支與作者名稱是別人輸入的文字，repo 公開，任何人都能開 PR。
+// 放進 Markdown 前先處理：跳脫 \ [ ] < > &，不會變成連結、圖片或 HTML；
+// @ 後面加零寬空格，不會通知被提到的人（和下面 who() 刻意不加 @ 的用意相同）
+export const md = (s) =>
+  String(s ?? "")
+    .replace(/[\\[\]<>&]/g, "\\$&")
+    .replace(/@/g, "@\u200B");
+
 const label = (i) =>
-  i.number ? `#${i.number} ${i.title}` : `（草稿）${i.title}`;
+  i.number ? `#${i.number} ${md(i.title)}` : `（草稿）${md(i.title)}`;
 // 刻意不加 @，避免每天通知
 const who = (i) => (i.assignees.length ? i.assignees.join("、") : "未指派");
 const daysIn = (i, now) => (i.statusAt ? ageDays(i.statusAt, now) : null);
@@ -419,10 +427,11 @@ export function buildReport({
   );
   L.push(
     `**Sprint Goal**：` +
-      (goal ??
-        (recordRef
+      (goal != null
+        ? md(goal)
+        : recordRef
           ? `⚠️ ${recordRef} 的內文還沒有「Sprint Goal：」這一行（Sprint Planning 時寫在紀錄 Issue）`
-          : "（找不到本期 Sprint 紀錄）")),
+          : "（找不到本期 Sprint 紀錄）"),
   );
   L.push(
     `**進度**：` +
@@ -467,7 +476,7 @@ export function buildReport({
         branchNotStarted
           .map(
             (c) =>
-              `${c.branch} → ${label(byNumber.get(c.issue))}（${byNumber.get(c.issue).status ?? "沒有狀態"}）`,
+              `${md(c.branch)} → ${label(byNumber.get(c.issue))}（${byNumber.get(c.issue).status ?? "沒有狀態"}）`,
           )
           .join("、"),
     );
@@ -506,7 +515,8 @@ export function buildReport({
         (c.length
           ? c
               .map(
-                (x) => `${x.branch} ${x.count} 個（${x.authors.join("、")}）`,
+                (x) =>
+                  `${md(x.branch)} ${x.count} 個（${x.authors.map(md).join("、")}）`,
               )
               .join("、")
           : !activity.hasDev
@@ -515,14 +525,14 @@ export function buildReport({
               ? "讀到的分支都沒有"
               : "沒有") +
         (unread.length
-          ? `；⚠️ ${unread.length} 條分支沒有讀到，無法確認：${unread.join("、")}`
+          ? `；⚠️ ${unread.length} 條分支沒有讀到，無法確認：${unread.map(md).join("、")}`
           : ""),
     );
     L.push(
       `- 合併的 PR：` +
         (activity.merged.length
           ? activity.merged
-              .map((p) => `#${p.number} ${p.title}（${p.author}）`)
+              .map((p) => `#${p.number} ${md(p.title)}（${md(p.author)}）`)
               .join("、")
           : "沒有"),
     );
@@ -532,7 +542,7 @@ export function buildReport({
           ? activity.open
               .map(
                 (p) =>
-                  `#${p.number} ${p.title}（${p.author}，${p.draft ? "草稿" : waitText(ageDays(p.createdAt, now))}）`,
+                  `#${p.number} ${md(p.title)}（${md(p.author)}，${p.draft ? "草稿" : waitText(ageDays(p.createdAt, now))}）`,
               )
               .join("、")
           : "沒有"),
@@ -553,7 +563,7 @@ export function buildReport({
     L.push(
       ...stalePRs.map(
         (p) =>
-          `- ⚠️ PR #${p.number} ${p.title}｜${p.author}｜${waitText(ageDays(p.createdAt, now))}`,
+          `- ⚠️ PR #${p.number} ${md(p.title)}｜${md(p.author)}｜${waitText(ageDays(p.createdAt, now))}`,
       ),
     );
   } else if (ok) {
