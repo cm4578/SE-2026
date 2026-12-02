@@ -710,6 +710,18 @@ class LoginTests(TestCase):
         self.assertNotContains(response, "Email 或密碼不正確")
         self.assert_not_logged_in()
 
+    def test_login_replaces_session_id(self):
+        """登入後換一個新的 session id，並刪掉舊的 session。
+
+        別人事先塞給使用者的 session id，在使用者登入後就不能用（session fixation）。
+        """
+        old_key = self.client.session.session_key
+        self.login()
+        session = self.client.session
+        self.assertNotEqual(session.session_key, old_key)
+        self.assertFalse(session.exists(old_key))
+        self.assert_logged_in_as(self.user)
+
     def test_returns_to_previous_page(self):
         """登入後回到登入前的頁面（PO 決定 Q75）。"""
         next_url = reverse("accounts:verification_sent")
@@ -727,6 +739,24 @@ class LoginTests(TestCase):
         response = self.login(next="https://evil.example.com/")
         self.assertRedirects(response, reverse("catalog:home"))
 
+    def test_https_page_goes_home_when_previous_page_is_http(self):
+        """在 HTTPS 頁面登入時，next 是同站的 http:// 網址就回首頁，不會改走 HTTP。"""
+        sent_path = reverse("accounts:verification_sent")
+        response = self.client.post(
+            self.url,
+            {**LOGIN_DATA, "next": f"http://testserver{sent_path}"},
+            secure=True,
+        )
+        self.assertRedirects(response, reverse("catalog:home"))
+        # 同站的 https:// 網址照常採用，可見擋下的原因是 http://，不是網址本身。
+        self.client.logout()
+        response = self.client.post(
+            self.url,
+            {**LOGIN_DATA, "next": f"https://testserver{sent_path}"},
+            secure=True,
+        )
+        self.assertRedirects(response, f"https://testserver{sent_path}")
+
     def test_logged_in_user_is_redirected(self):
         """已經登入的人打開登入頁時直接轉走（PO 決定 Q80）。
 
@@ -742,6 +772,12 @@ class LoginTests(TestCase):
         """next 是登入頁本身時改回首頁，已登入的人不會一直轉回登入頁。"""
         self.client.force_login(self.user)
         response = self.client.get(self.url, {"next": self.url})
+        self.assertRedirects(response, reverse("catalog:home"))
+
+    def test_logged_in_user_goes_home_when_previous_page_is_unsafe(self):
+        """已經登入的人打開登入頁時，next 指向外站就回首頁，不會被轉到外站。"""
+        self.client.force_login(self.user)
+        response = self.client.get(self.url, {"next": "https://evil.example.com/"})
         self.assertRedirects(response, reverse("catalog:home"))
 
     def test_logged_in_user_sees_nickname(self):
