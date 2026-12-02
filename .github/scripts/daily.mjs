@@ -340,7 +340,8 @@ const label = (i) =>
 const who = (i) => (i.assignees.length ? i.assignees.join("、") : "未指派");
 const daysIn = (i, now) => (i.statusAt ? ageDays(i.statusAt, now) : null);
 const daysText = (d) => (d === null ? "" : d === 0 ? "不到 1 天" : `${d} 天`);
-const waitText = (d) => (d === 0 ? "等審查不到 1 天" : `等審查 ${d} 天`);
+// PR 的天數從建立時算起，草稿的天數也算在內，所以寫「已開啟」不寫「等審查」
+const openText = (d) => (d === 0 ? "開啟不到 1 天" : `已開啟 ${d} 天`);
 const listWith = (arr, note) =>
   arr.map((i) => `${label(i)}（${note(i)}）`).join("、");
 
@@ -542,7 +543,7 @@ export function buildReport({
           ? activity.open
               .map(
                 (p) =>
-                  `#${p.number} ${md(p.title)}（${md(p.author)}，${p.draft ? "草稿" : waitText(ageDays(p.createdAt, now))}）`,
+                  `#${p.number} ${md(p.title)}（${md(p.author)}，${p.draft ? "草稿" : openText(ageDays(p.createdAt, now))}）`,
               )
               .join("、")
           : "沒有"),
@@ -563,7 +564,7 @@ export function buildReport({
     L.push(
       ...stalePRs.map(
         (p) =>
-          `- ⚠️ PR #${p.number} ${md(p.title)}｜${md(p.author)}｜${waitText(ageDays(p.createdAt, now))}`,
+          `- ⚠️ PR #${p.number} ${md(p.title)}｜${md(p.author)}｜${openText(ageDays(p.createdAt, now))}`,
       ),
     );
   } else if (ok) {
