@@ -6,13 +6,13 @@ from io import StringIO
 from asgiref.sync import async_to_sync
 from django.apps import apps
 from django.conf import settings
-from django.contrib.auth import get_user_model
+from django.contrib.auth import SESSION_KEY, get_user_model
 from django.contrib.auth.hashers import identify_hasher
 from django.core import mail
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.http import HttpResponse
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import include, path, reverse
 from django.utils import timezone
 
@@ -518,19 +518,11 @@ class ResendVerificationTests(TestCase):
         self.assertEqual(mail.outbox, [])
 
 
-class LinksToUnbuiltPagesTests(TestCase):
-    def test_login_link_is_hidden(self):
-        """登入頁（#12）還沒建立時，不顯示登入的連結。"""
-        response = self.client.get(reverse("accounts:register"))
-        self.assertNotContains(response, "已經有帳號？")
-
-
 def stub_page(request):
     return HttpResponse()
 
 
-# 模擬 #12、#15 建立登入、登出與發布刊登頁面後的網址，
-# 確認頁面會連到這些網址名稱。
+# 模擬 #15 建立發布刊登頁面後的網址，確認頁面會連到這個網址名稱。
 urlpatterns = [
     path(
         "accounts/",
@@ -538,8 +530,6 @@ urlpatterns = [
             (
                 [
                     *accounts_urls.urlpatterns,
-                    path("login/", stub_page, name="login"),
-                    path("logout/", stub_page, name="logout"),
                 ],
                 "accounts",
             )
@@ -625,11 +615,9 @@ class NavigationTests(TestCase):
         self.assertNotContains(response, f'href="{reverse("accounts:register")}"')
 
     def test_links_to_unbuilt_pages_are_hidden(self):
-        """登入、登出與發布刊登的頁面還沒建立時，導覽列不顯示這些連結。"""
-        self.assertNotContains(self.client.get(self.url), ">登入</a>")
+        """發布刊登的頁面還沒建立時，導覽列不顯示這個連結。"""
         self.client.force_login(create_user(email_verified=True))
         response = self.client.get(self.url)
-        self.assertNotContains(response, "登出")
         self.assertNotContains(response, "發布刊登</a>")
 
 
@@ -645,3 +633,288 @@ class NavigationLinksToOtherStoriesTests(TestCase):
         response = self.client.get(reverse("catalog:home"))
         self.assertContains(response, f'href="{reverse("catalog:listing_create")}"')
         self.assertContains(response, f'action="{reverse("accounts:logout")}"')
+
+
+LOGIN_DATA = {"email": "reader@example.com", "password": "turtle-lamp-1984"}
+
+
+class LoginTests(TestCase):
+    """#12 登入。"""
+
+    url = reverse("accounts:login")
+
+    def setUp(self):
+        self.user = create_user()
+
+    def login(self, **data):
+        return self.client.post(self.url, {**LOGIN_DATA, **data})
+
+    def assert_logged_in_as(self, user):
+        self.assertEqual(self.client.session[SESSION_KEY], str(user.pk))
+
+    def assert_not_logged_in(self):
+        self.assertNotIn(SESSION_KEY, self.client.session)
+
+    def test_login_page_renders(self):
+        response = self.client.get(self.url)
+        self.assertTemplateUsed(response, "accounts/login.html")
+        self.assertContains(response, 'name="email"')
+        self.assertContains(response, 'autocomplete="current-password"')
+        self.assertContains(response, 'aria-label="顯示密碼"', count=1)
+        self.assertContains(response, "還沒有帳號？")
+        self.assertContains(response, f'href="{reverse("accounts:register")}"')
+        # 設計稿 07 登入的欄位旁沒有「必填」。
+        self.assertNotContains(response, "必填")
+
+    def test_verified_user_can_log_in(self):
+        """驗收條件 1：提交正確的登入憑證，以該帳號的身分登入。"""
+        user = create_user(email="seller@example.com", email_verified=True)
+        response = self.login(email="seller@example.com")
+        self.assertRedirects(response, reverse("catalog:home"))
+        self.assert_logged_in_as(user)
+
+    def test_unverified_user_can_log_in(self):
+        """驗收條件 1：Email 尚未驗證的帳號也能登入（PO 決定 Q54）。"""
+        response = self.login()
+        self.assertRedirects(response, reverse("catalog:home"))
+        self.assert_logged_in_as(self.user)
+
+    def test_email_is_case_insensitive(self):
+        """登入時 Email 不分大小寫（PO 決定 Q70），頭尾的空白也會去掉。"""
+        self.login(email="  READER@Example.com ")
+        self.assert_logged_in_as(self.user)
+
+    def test_wrong_credentials_are_rejected(self):
+        """驗收條件 2：錯誤的登入憑證不能登入。"""
+        cases = [
+            {"password": "turtle-lamp-1985"},
+            {"email": "nobody@example.com"},
+            {"email": "not-an-email"},
+        ]
+        for data in cases:
+            with self.subTest(**data):
+                response = self.login(**data)
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "Email 或密碼不正確")
+                self.assert_not_logged_in()
+
+    def test_error_keeps_email_but_not_password(self):
+        response = self.login(password="turtle-lamp-1985")
+        self.assertContains(response, 'value="reader@example.com"')
+        self.assertNotContains(response, "turtle-lamp-1985")
+
+    def test_missing_fields_are_rejected(self):
+        response = self.client.post(self.url, {"email": "", "password": ""})
+        self.assertContains(response, "請填寫 Email")
+        self.assertContains(response, "請填寫密碼")
+        self.assertNotContains(response, "Email 或密碼不正確")
+        self.assert_not_logged_in()
+
+    def test_login_replaces_session_id(self):
+        """登入後換一個新的 session id，並刪掉舊的 session。
+
+        別人事先塞給使用者的 session id，在使用者登入後就不能用（session fixation）。
+        """
+        old_key = self.client.session.session_key
+        self.login()
+        session = self.client.session
+        self.assertNotEqual(session.session_key, old_key)
+        self.assertFalse(session.exists(old_key))
+        self.assert_logged_in_as(self.user)
+
+    def test_returns_to_previous_page(self):
+        """登入後回到登入前的頁面（PO 決定 Q75）。"""
+        next_url = reverse("accounts:verification_sent")
+        response = self.login(next=next_url)
+        self.assertRedirects(response, next_url)
+
+    def test_previous_page_is_kept_in_form(self):
+        next_url = reverse("accounts:verify_email", args=["not-a-real-token"])
+        response = self.client.get(self.url, {"next": next_url})
+        self.assertContains(
+            response, f'<input type="hidden" name="next" value="{next_url}">', html=True
+        )
+
+    def test_goes_home_when_previous_page_is_unsafe(self):
+        response = self.login(next="https://evil.example.com/")
+        self.assertRedirects(response, reverse("catalog:home"))
+
+    def test_https_page_goes_home_when_previous_page_is_http(self):
+        """在 HTTPS 頁面登入時，next 是同站的 http:// 網址就回首頁，不會改走 HTTP。"""
+        sent_path = reverse("accounts:verification_sent")
+        response = self.client.post(
+            self.url,
+            {**LOGIN_DATA, "next": f"http://testserver{sent_path}"},
+            secure=True,
+        )
+        self.assertRedirects(response, reverse("catalog:home"))
+        # 同站的 https:// 網址照常採用，可見擋下的原因是 http://，不是網址本身。
+        self.client.logout()
+        response = self.client.post(
+            self.url,
+            {**LOGIN_DATA, "next": f"https://testserver{sent_path}"},
+            secure=True,
+        )
+        self.assertRedirects(response, f"https://testserver{sent_path}")
+
+    def test_logged_in_user_is_redirected(self):
+        """已經登入的人打開登入頁時直接轉走（PO 決定 Q80）。
+
+        轉到登入前的頁面，沒有就回首頁。
+        """
+        self.client.force_login(self.user)
+        self.assertRedirects(self.client.get(self.url), reverse("catalog:home"))
+        next_url = reverse("accounts:verification_sent")
+        response = self.client.get(self.url, {"next": next_url})
+        self.assertRedirects(response, next_url)
+
+    def test_next_to_login_page_goes_home(self):
+        """next 是登入頁本身時改回首頁，已登入的人不會一直轉回登入頁。"""
+        self.client.force_login(self.user)
+        response = self.client.get(self.url, {"next": self.url})
+        self.assertRedirects(response, reverse("catalog:home"))
+
+    def test_logged_in_user_goes_home_when_previous_page_is_unsafe(self):
+        """已經登入的人打開登入頁時，next 指向外站就回首頁，不會被轉到外站。"""
+        self.client.force_login(self.user)
+        response = self.client.get(self.url, {"next": "https://evil.example.com/"})
+        self.assertRedirects(response, reverse("catalog:home"))
+
+    def test_logged_in_user_sees_nickname(self):
+        """登入後導覽列顯示暱稱（PO 決定 Q75）。"""
+        response = self.client.post(self.url, LOGIN_DATA, follow=True)
+        self.assertContains(response, 'title="小林的書櫃"')
+        self.assertContains(response, f'action="{reverse("accounts:logout")}"')
+
+
+class LogoutTests(TestCase):
+    """#12 登出。"""
+
+    url = reverse("accounts:logout")
+
+    def setUp(self):
+        create_user()
+        self.client.post(reverse("accounts:login"), LOGIN_DATA)
+
+    def test_logout_ends_login(self):
+        """驗收條件 3：結束這次登入，後續操作依訪客權限處理。"""
+        response = self.client.post(self.url)
+
+        self.assertRedirects(response, reverse("catalog:home"))
+        self.assertNotIn(SESSION_KEY, self.client.session)
+        sent_url = reverse("accounts:verification_sent")
+        self.assertRedirects(
+            self.client.get(sent_url),
+            f"{settings.LOGIN_URL}?next={sent_url}",
+            fetch_redirect_response=False,
+        )
+        response = self.client.get(reverse("catalog:home"))
+        self.assertNotContains(response, "已登入：")
+        self.assertContains(response, f'href="{reverse("accounts:register")}"')
+
+    def test_logout_goes_home_without_message(self):
+        """登出後回首頁，不顯示提示（PO 決定 Q80）。"""
+        response = self.client.post(self.url, follow=True)
+        self.assertEqual(response.redirect_chain, [(reverse("catalog:home"), 302)])
+        self.assertNotContains(response, "已登出")
+
+    def test_logout_ignores_next(self):
+        """登出後一律回首頁，表單或網址帶了 next 也一樣（PO 決定 Q80）。"""
+        register_url = reverse("accounts:register")
+        cases = {
+            "表單": (self.url, {"next": register_url}),
+            "網址": (f"{self.url}?next={register_url}", {}),
+        }
+        for where, (url, data) in cases.items():
+            with self.subTest(where):
+                self.client.force_login(User.objects.get())
+                response = self.client.post(url, data)
+                self.assertRedirects(response, reverse("catalog:home"))
+                self.assertNotIn(SESSION_KEY, self.client.session)
+
+    def test_logout_requires_post(self):
+        """登出只接受 POST，避免別的網站用連結或圖片讓使用者登出。"""
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+        self.assertIn(SESSION_KEY, self.client.session)
+
+    def test_logout_requires_csrf_token(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(User.objects.get())
+        self.assertEqual(client.post(self.url).status_code, 403)
+        self.assertIn(SESSION_KEY, client.session)
+
+
+class UnverifiedUserTests(TestCase):
+    """驗收條件 4：已登入但 Email 尚未驗證時，可查看刊登、完成驗證或重寄，仍可登出。
+
+    發布刊登須先驗證由 #15 的發布刊登頁實作。
+    """
+
+    def setUp(self):
+        self.user = create_user()
+        self.client.post(reverse("accounts:login"), LOGIN_DATA)
+
+    def test_can_view_home(self):
+        response = self.client.get(reverse("catalog:home"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "你的 Email 尚未驗證，驗證後才能發布刊登。")
+
+    def test_can_resend_and_verify(self):
+        self.client.post(reverse("accounts:resend_verification"))
+        token = extract_token(mail.outbox[0])
+        response = self.client.get(reverse("accounts:verify_email", args=[token]))
+        self.assertContains(response, "Email 驗證完成")
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.email_verified)
+
+    def test_can_log_out(self):
+        response = self.client.post(reverse("accounts:logout"))
+        self.assertRedirects(response, reverse("catalog:home"))
+        self.assertNotIn(SESSION_KEY, self.client.session)
+
+
+class NavigationLoginLogoutTests(TestCase):
+    url = reverse("catalog:home")
+
+    def test_guest_sees_login_link(self):
+        """登入後回到登入前的頁面（PO 決定 Q75），連結帶著目前的頁面。"""
+        response = self.client.get(self.url)
+        self.assertContains(response, f'href="{reverse("accounts:login")}?next=/"')
+        self.assertNotContains(response, f'action="{reverse("accounts:logout")}"')
+
+    def test_logged_in_user_sees_logout_button(self):
+        """桌面版導覽列和手機版選單都有登出，都用 POST 送出。"""
+        self.client.force_login(create_user())
+        response = self.client.get(self.url)
+        logout_form = f'<form method="post" action="{reverse("accounts:logout")}">'
+        self.assertContains(response, logout_form, count=2)
+        self.assertNotContains(response, f'href="{reverse("accounts:login")}')
+
+
+class AuthPageNavigationTests(TestCase):
+    """註冊和登入頁的導覽列只放站名（設計稿 04、07）。
+
+    不放「登入」「註冊」與漢堡選單，頁面下方已經有切換到登入或註冊的連結。
+    """
+
+    def test_register_page_shows_site_name_only(self):
+        response = self.client.get(reverse("accounts:register"))
+        self.assertContains(response, f'href="{reverse("catalog:home")}"')
+        self.assertNotContains(response, "data-collapse-toggle")
+        self.assertNotContains(response, 'id="navbar-menu"')
+        # 只剩頁面下方「已經有帳號？登入」這個連結。
+        self.assertContains(response, f'href="{reverse("accounts:login")}"', count=1)
+        self.assertNotContains(response, f"{reverse('accounts:login')}?next=")
+
+    def test_login_page_shows_site_name_only(self):
+        response = self.client.get(reverse("accounts:login"))
+        self.assertContains(response, f'href="{reverse("catalog:home")}"')
+        self.assertNotContains(response, "data-collapse-toggle")
+        self.assertNotContains(response, 'id="navbar-menu"')
+        # 只剩頁面下方「還沒有帳號？註冊」這個連結。
+        self.assertContains(response, f'href="{reverse("accounts:register")}"', count=1)
+
+    def test_other_pages_keep_full_navigation(self):
+        response = self.client.get(reverse("catalog:home"))
+        self.assertContains(response, "data-collapse-toggle")
+        self.assertContains(response, f'href="{reverse("accounts:register")}"')

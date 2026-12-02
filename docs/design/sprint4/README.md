@@ -3,7 +3,7 @@
 本資料夾是 Sprint 4（#11、#12、#15、#18）的網頁設計稿，給開發者和 AI agent 照著實作。
 
 - 來源：Claude 設計畫布「二手書交易平台 Sprint 4 設計稿」（https://claude.ai/artifact/Fr5Nyxmkhxwx6HVkehZSFV，目前只有擁有者能開）
-- 匯出時間：2026-12-02，畫布版本 `1796141154-d11c`
+- 匯出時間：2026-12-02，畫布版本 `1796194172-d58a`
 - 畫布之後若有修改，要重新匯出本資料夾，否則會照舊版實作。
 
 ## 怎麼用
@@ -22,7 +22,9 @@
 
 ## 畫面清單
 
-共 43 個畫面框。檔名開頭的數字是畫面編號：00 共用、01 首頁、02 發布刊登 #15、03 刊登詳細頁 #18、04 註冊 #11、05 驗證信已寄出 #11、06 驗證結果 #11、07 登入 #12、99 風格樣張。
+共 47 個畫面框。檔名開頭的數字是畫面編號：00 共用、01 首頁、02 發布刊登 #15、03 刊登詳細頁 #18、04 註冊 #11、05 驗證信已寄出 #11、06 驗證結果 #11、07 登入 #12、99 風格樣張。
+
+01–03 每個狀態都有桌面版和手機版。04–07 每頁只畫一張桌面版當代表（註冊空白表單、驗證信已寄出、驗證成功、登入空白表單），其他狀態的桌面版用同一個版面，只換訊息。
 
 | 檔名 | 畫面 | 狀態 | 寬度 |
 |---|---|---|---|
@@ -53,21 +55,25 @@
 | [`03-listing-unverified-mobile`](screens/03-listing-unverified-mobile.html) | 03 刊登詳細頁 #18 | Email 未驗證的使用者（手機） | 375 px |
 | [`03-listing-published-desktop`](screens/03-listing-published-desktop.html) | 03 刊登詳細頁 #18 | 剛發布完成（桌面第一屏） | 1280 px |
 | [`03-listing-published-mobile`](screens/03-listing-published-mobile.html) | 03 刊登詳細頁 #18 | 剛發布完成（手機第一屏） | 375 px |
-| [`04-register-blank-mobile`](screens/04-register-blank-mobile.html) | 04 註冊 #11 | 空白表單 | 375 px |
-| [`04-register-error-mobile`](screens/04-register-error-mobile.html) | 04 註冊 #11 | 錯誤狀態 | 375 px |
-| [`05-verify-sent-mobile`](screens/05-verify-sent-mobile.html) | 05 驗證信已寄出 #11 | 已寄出 | 375 px |
-| [`05-verify-resent-mobile`](screens/05-verify-resent-mobile.html) | 05 驗證信已寄出 #11 | 重寄後 | 375 px |
-| [`06-verify-result-success-mobile`](screens/06-verify-result-success-mobile.html) | 06 驗證結果 #11 | 成功 | 375 px |
-| [`06-verify-result-used-mobile`](screens/06-verify-result-used-mobile.html) | 06 驗證結果 #11 | 連結已使用過 | 375 px |
-| [`06-verify-result-expired-in-mobile`](screens/06-verify-result-expired-in-mobile.html) | 06 驗證結果 #11 | 連結已逾期（已登入） | 375 px |
-| [`06-verify-result-expired-out-mobile`](screens/06-verify-result-expired-out-mobile.html) | 06 驗證結果 #11 | 連結已逾期（未登入） | 375 px |
-| [`06-verify-result-replaced-in-mobile`](screens/06-verify-result-replaced-in-mobile.html) | 06 驗證結果 #11 | 連結已被新連結取代（已登入） | 375 px |
-| [`06-verify-result-replaced-out-mobile`](screens/06-verify-result-replaced-out-mobile.html) | 06 驗證結果 #11 | 連結已被新連結取代（未登入） | 375 px |
-| [`06-verify-result-invalid-in-mobile`](screens/06-verify-result-invalid-in-mobile.html) | 06 驗證結果 #11 | 連結無效（已登入） | 375 px |
-| [`06-verify-result-invalid-out-mobile`](screens/06-verify-result-invalid-out-mobile.html) | 06 驗證結果 #11 | 連結無效（未登入） | 375 px |
-| [`06-verify-result-verified-link-mobile`](screens/06-verify-result-verified-link-mobile.html) | 06 驗證結果 #11 | 已驗證的人打開失效連結 | 375 px |
-| [`07-login-blank-mobile`](screens/07-login-blank-mobile.html) | 07 登入 #12 | 空白表單 | 375 px |
-| [`07-login-error-mobile`](screens/07-login-error-mobile.html) | 07 登入 #12 | 錯誤狀態 | 375 px |
+| [`04-register-blank-desktop`](screens/04-register-blank-desktop.html) | 04 註冊 #11 | 空白表單（桌面） | 1280 px |
+| [`04-register-blank-mobile`](screens/04-register-blank-mobile.html) | 04 註冊 #11 | 空白表單（手機） | 375 px |
+| [`04-register-error-mobile`](screens/04-register-error-mobile.html) | 04 註冊 #11 | 錯誤狀態（手機） | 375 px |
+| [`05-verify-sent-desktop`](screens/05-verify-sent-desktop.html) | 05 驗證信已寄出 #11 | 已寄出（桌面） | 1280 px |
+| [`05-verify-sent-mobile`](screens/05-verify-sent-mobile.html) | 05 驗證信已寄出 #11 | 已寄出（手機） | 375 px |
+| [`05-verify-resent-mobile`](screens/05-verify-resent-mobile.html) | 05 驗證信已寄出 #11 | 重寄後（手機） | 375 px |
+| [`06-verify-result-success-desktop`](screens/06-verify-result-success-desktop.html) | 06 驗證結果 #11 | 成功（桌面） | 1280 px |
+| [`06-verify-result-success-mobile`](screens/06-verify-result-success-mobile.html) | 06 驗證結果 #11 | 成功（手機） | 375 px |
+| [`06-verify-result-used-mobile`](screens/06-verify-result-used-mobile.html) | 06 驗證結果 #11 | 連結已使用過（手機） | 375 px |
+| [`06-verify-result-expired-in-mobile`](screens/06-verify-result-expired-in-mobile.html) | 06 驗證結果 #11 | 連結已逾期（已登入、手機） | 375 px |
+| [`06-verify-result-expired-out-mobile`](screens/06-verify-result-expired-out-mobile.html) | 06 驗證結果 #11 | 連結已逾期（未登入、手機） | 375 px |
+| [`06-verify-result-replaced-in-mobile`](screens/06-verify-result-replaced-in-mobile.html) | 06 驗證結果 #11 | 連結已被新連結取代（已登入、手機） | 375 px |
+| [`06-verify-result-replaced-out-mobile`](screens/06-verify-result-replaced-out-mobile.html) | 06 驗證結果 #11 | 連結已被新連結取代（未登入、手機） | 375 px |
+| [`06-verify-result-invalid-in-mobile`](screens/06-verify-result-invalid-in-mobile.html) | 06 驗證結果 #11 | 連結無效（已登入、手機） | 375 px |
+| [`06-verify-result-invalid-out-mobile`](screens/06-verify-result-invalid-out-mobile.html) | 06 驗證結果 #11 | 連結無效（未登入、手機） | 375 px |
+| [`06-verify-result-verified-link-mobile`](screens/06-verify-result-verified-link-mobile.html) | 06 驗證結果 #11 | 已驗證的人打開失效連結（手機） | 375 px |
+| [`07-login-blank-desktop`](screens/07-login-blank-desktop.html) | 07 登入 #12 | 空白表單（桌面） | 1280 px |
+| [`07-login-blank-mobile`](screens/07-login-blank-mobile.html) | 07 登入 #12 | 空白表單（手機） | 375 px |
+| [`07-login-error-mobile`](screens/07-login-error-mobile.html) | 07 登入 #12 | 錯誤狀態（手機） | 375 px |
 | [`99-style-guide`](screens/99-style-guide.html) | 99 風格樣張 | — | 1280 px |
 
 ## 已定案的規則
@@ -84,15 +90,20 @@
 | [Q77](https://github.com/cm4578/SE-2026/wiki/PO-%E6%B1%BA%E5%AE%9A#q77-發布刊登送出後) | 發布刊登送出後 |
 | [Q78](https://github.com/cm4578/SE-2026/wiki/PO-%E6%B1%BA%E5%AE%9A#q78-重寄驗證信的頻率) | 重寄驗證信的頻率 |
 | [Q79](https://github.com/cm4578/SE-2026/wiki/PO-%E6%B1%BA%E5%AE%9A#q79-註冊的確認密碼密碼規則與暱稱提示) | 註冊的確認密碼、密碼規則與暱稱提示 |
+| [Q80](https://github.com/cm4578/SE-2026/wiki/PO-%E6%B1%BA%E5%AE%9A#q80-登入與登出的細節) | 登入與登出的細節 |
 
 以下只列畫面本身的規則：
 
 - 導覽列整條書衣綠，站名前放白底的網站圖示。登入後顯示的暱稱太長時截斷。
-- 做完動作的簡短確認用 toast（Flowbite Toast），例如「已發布刊登」「已登出」：桌面放左下角，手機貼齊底部，5 秒後消失，也可以手動關閉。需要讀完的訊息（例如重寄驗證信、錯誤）用頁面上的 Alert。
+- 註冊和登入頁的導覽列只放站名，不放「登入」「註冊」，手機版也不放漢堡選單；頁面下方已經有切換到登入或註冊的連結。
+- 做完動作的簡短確認用 toast（Flowbite Toast），例如「已發布刊登」：桌面放左下角，手機貼齊底部，5 秒後消失，也可以手動關閉。需要讀完的訊息（例如重寄驗證信、錯誤）用頁面上的 Alert。
+- 登出後直接回首頁，不顯示「已登出」（Q80）。
 - 首頁卡片上的書名最多顯示兩行，超過的截斷。
 - 版次欄的提示是「例如：初版、第 3 版、修訂版」。
 - 刊登詳細頁：桌面版主圖左右有「上一張」「下一張」箭頭，到第一張或最後一張時停用（灰色）。手機版不放箭頭，左右滑動切換。主圖右下角顯示「目前張數 / 總張數」。沒有封面圖時不顯示封面那一列。
 - 密碼欄右側用眼睛圖示切換顯示密碼：密碼隱藏時是睜開的眼睛，顯示中換成劃線的眼睛。
+- 發布刊登：手機版是單欄表單。桌面版用滿內容區寬度，短欄位兩兩並排：書名和分類、作者和出版社、版次和 ISBN 各一列，封面圖自成一列；書況選項在左，書況補充說明和售價在右；物流方式和付款方式並排；實拍照一列 5 張。
+- 註冊、登入和驗證相關頁面：最寬 400 px 的單欄。手機版靠左，桌面版放在畫面中間，文字仍然靠左，不包成卡片。表單下方「已經有帳號？登入」「還沒有帳號？註冊」這一行置中。驗證結果頁的按鈕在手機直向排、撐滿寬，在桌面橫向排。
 
 ## 給開發的提醒
 

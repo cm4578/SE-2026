@@ -1,8 +1,9 @@
 from django import forms
-from django.contrib.auth import password_validation
+from django.contrib.auth import authenticate, password_validation
 from django.contrib.auth.forms import BaseUserCreationForm, UserChangeForm
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.views.decorators.debug import sensitive_variables
 
 from .models import User
 
@@ -107,3 +108,47 @@ class RegistrationForm(forms.Form):
                 "email", ValidationError(self.EMAIL_TAKEN, code="email_taken")
             )
             return None
+
+
+class LoginForm(forms.Form):
+    """登入表單（設計稿 07 登入）。
+
+    用法和 Django 的 `AuthenticationForm` 相同，`LoginView` 可以直接使用。
+    欄位名稱改成 email，和設計稿、註冊表單一致。
+    """
+
+    INVALID_LOGIN = "Email 或密碼不正確"
+
+    # 不檢查 Email 格式：格式不對的 Email 一定登入不了，一律顯示 INVALID_LOGIN。
+    email = forms.CharField(
+        label="Email",
+        error_messages={"required": "請填寫 Email"},
+    )
+    password = forms.CharField(
+        label="密碼",
+        strip=False,
+        error_messages={"required": "請填寫密碼"},
+    )
+
+    def __init__(self, request=None, *args, **kwargs):
+        self.request = request
+        self.user_cache = None
+        # 欄位 id 和設計稿一致：email、password。
+        kwargs.setdefault("auto_id", "%s")
+        super().__init__(*args, **kwargs)
+
+    @sensitive_variables()
+    def clean(self):
+        email = self.cleaned_data.get("email")
+        password = self.cleaned_data.get("password")
+        if email and password:
+            # Email 尚未驗證也能登入（PO 決定 Q54），所以驗證狀態不影響登入。
+            # Email 比對不分大小寫（Q70），由 UserManager.get_by_natural_key 處理。
+            self.user_cache = authenticate(self.request, email=email, password=password)
+            if self.user_cache is None:
+                # Email 沒註冊和密碼錯都顯示同一句，照設計稿 07 登入的錯誤狀態。
+                raise ValidationError(self.INVALID_LOGIN, code="invalid_login")
+        return self.cleaned_data
+
+    def get_user(self) -> User | None:
+        return self.user_cache

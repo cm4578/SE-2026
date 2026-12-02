@@ -3,7 +3,7 @@
     {# 這頁已經在說明驗證的事，不顯示「Email 尚未驗證」提示列（PO 決定 Q75）。 #}
 {% endblock email_banner %}
 {% block content %}
-    <div class="max-w-100">
+    <div class="max-w-100 lg:mx-auto">
         {% for message in messages %}
             {% include "includes/alert.html" with kind=message.level_tag message=message extra_class="mb-6" %}
         {% endfor %}

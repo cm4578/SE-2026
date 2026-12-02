@@ -1,5 +1,8 @@
+from urllib.parse import urlsplit
+
 from django.contrib import messages
 from django.contrib.auth import login
+from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
 from django.http import HttpResponse
@@ -8,7 +11,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST, require_safe
 
 from .emails import send_verification_email
-from .forms import RegistrationForm
+from .forms import LoginForm, RegistrationForm
 from .models import EmailVerification, VerificationResult
 
 # 驗證失敗時附重寄入口的結果（PO 決定 Q74）。
@@ -31,6 +34,36 @@ def register(request):
     else:
         form = RegistrationForm()
     return render(request, "accounts/register.html", {"form": form})
+
+
+class LoginView(auth_views.LoginView):
+    """登入。登入後回到登入前的頁面，沒有就回首頁（PO 決定 Q75）。
+
+    登入前的頁面由網址的 next 帶入，沒有 next 時回到 `LOGIN_REDIRECT_URL`。
+    已經登入的人打開登入頁時直接轉走，轉到同樣的頁面（PO 決定 Q80）。
+    """
+
+    form_class = LoginForm
+    template_name = "accounts/login.html"
+    redirect_authenticated_user = True
+
+    def get_redirect_url(self, request=None):
+        url = super().get_redirect_url(request)
+        # next 是登入頁本身時不採用，否則已登入的人會一直轉回登入頁。
+        if urlsplit(url).path == reverse("accounts:login"):
+            return ""
+        return url
+
+
+class LogoutView(auth_views.LogoutView):
+    """登出。只接受 POST，登出後回首頁，不顯示提示（PO 決定 Q80）。
+
+    一律轉到 `LOGOUT_REDIRECT_URL`。Django 預設會先採用表單或網址帶的 next，
+    這裡不採用，所以帶了 next 也不會轉到首頁以外的頁面。
+    """
+
+    def get_success_url(self):
+        return self.get_default_redirect_url()
 
 
 @login_required
