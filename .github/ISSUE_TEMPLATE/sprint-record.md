@@ -3,7 +3,7 @@ name: Sprint 紀錄
 about: 每輪 Sprint 開一張，集中記錄 Planning、Daily、Review 與 Retrospective
 title: "Sprint N 紀錄"
 labels: sprint-record
-assignees: ''
+assignees: ""
 ---
 
 <!-- 標題的 N 改成這一輪的編號（例如 Sprint 5 紀錄），Daily bot 靠標題找到這張 Issue。下面那一行冒號後面寫一句目標，bot 會帶進每天的 Daily。 -->
