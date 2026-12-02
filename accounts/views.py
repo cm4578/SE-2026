@@ -2,9 +2,10 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
+from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_POST, require_safe
 
 from .emails import send_verification_email
 from .forms import RegistrationForm
@@ -54,7 +55,12 @@ def resend_verification(request):
     return redirect("accounts:verification_sent")
 
 
+@require_safe
 def verify_email(request, token):
+    if request.method == "HEAD":
+        # 信箱或連結預覽服務可能先用 HEAD 檢查網址。這時用掉連結的話，
+        # 使用者自己打開時會看到「已經使用過」，所以不驗證。
+        return HttpResponse()
     result = EmailVerification.objects.verify(token)
     if (
         result in RESENDABLE_RESULTS

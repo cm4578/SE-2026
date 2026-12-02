@@ -348,6 +348,19 @@ class VerifyEmailTests(TestCase):
         self.assertContains(response, "這個驗證連結已經使用過，你的 Email 已完成驗證。")
         self.assertNotContains(response, "重寄驗證信")
 
+    def test_head_request_does_not_use_link(self):
+        """信箱或連結預覽服務先用 HEAD 檢查網址時，不會用掉連結。"""
+        url = reverse("accounts:verify_email", args=[self.token])
+        self.assertEqual(self.client.head(url).status_code, 200)
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.email_verified)
+        self.assertEqual(self.verify().context["result"], VerificationResult.VERIFIED)
+
+    def test_only_get_and_head_are_allowed(self):
+        url = reverse("accounts:verify_email", args=[self.token])
+        self.assertEqual(self.client.post(url).status_code, 405)
+        self.assertEqual(self.verify().context["result"], VerificationResult.VERIFIED)
+
     def test_link_expires_24_hours_after_sending(self):
         """驗收條件 3：逾期的連結不能完成驗證。"""
         self.age_link(hours=24)
