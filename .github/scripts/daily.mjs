@@ -22,6 +22,10 @@
 //
 // 在自己電腦預覽（不會貼留言）：
 //   PROJECT_TOKEN=<PAT> GITHUB_TOKEN=<PAT> GITHUB_REPOSITORY=cm4578/SE-2026 DRY_RUN=true node .github/scripts/daily.mjs
+//
+// 已知限制（以本組的規模不太會超過）：
+//   - 合併的 PR 只看最近更新的 50 筆已關閉 PR。
+//   - 分支和 develop 比對沒有分頁，GitHub 一次最多回 250 個 commit，超過的不會算到。
 
 import { pathToFileURL } from "node:url";
 import { appendFileSync } from "node:fs";
