@@ -55,6 +55,17 @@ class LoginView(auth_views.LoginView):
         return url
 
 
+class LogoutView(auth_views.LogoutView):
+    """登出。只接受 POST，登出後回首頁，不顯示提示（PO 決定 Q80）。
+
+    一律轉到 `LOGOUT_REDIRECT_URL`。Django 預設會先採用表單或網址帶的 next，
+    這裡不採用，所以帶了 next 也不會轉到首頁以外的頁面。
+    """
+
+    def get_success_url(self):
+        return self.get_default_redirect_url()
+
+
 @login_required
 def verification_sent(request):
     if request.user.email_verified:

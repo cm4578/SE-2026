@@ -782,6 +782,20 @@ class LogoutTests(TestCase):
         self.assertEqual(response.redirect_chain, [(reverse("catalog:home"), 302)])
         self.assertNotContains(response, "已登出")
 
+    def test_logout_ignores_next(self):
+        """登出後一律回首頁，表單或網址帶了 next 也一樣（PO 決定 Q80）。"""
+        register_url = reverse("accounts:register")
+        cases = {
+            "表單": (self.url, {"next": register_url}),
+            "網址": (f"{self.url}?next={register_url}", {}),
+        }
+        for where, (url, data) in cases.items():
+            with self.subTest(where):
+                self.client.force_login(User.objects.get())
+                response = self.client.post(url, data)
+                self.assertRedirects(response, reverse("catalog:home"))
+                self.assertNotIn(SESSION_KEY, self.client.session)
+
     def test_logout_requires_post(self):
         """登出只接受 POST，避免別的網站用連結或圖片讓使用者登出。"""
         self.assertEqual(self.client.get(self.url).status_code, 405)
