@@ -1,8 +1,11 @@
 {% extends "base.html" %}
 {% load static %}
+{% block nav %}
+    {% include "includes/nav_site_name_only.html" %}
+{% endblock nav %}
 {% block content %}
     {% url 'accounts:login' as login_url %}
-    <div class="max-w-100">
+    <div class="max-w-100 lg:mx-auto">
         <h1 class="text-2xl font-bold text-heading">註冊</h1>
         <form method="post" class="mt-6 flex flex-col gap-6" novalidate>
             {% csrf_token %}
@@ -16,7 +19,7 @@
             </button>
         </form>
         {% if login_url %}
-            <p class="mt-6 text-base text-body">
+            <p class="mt-6 text-center text-base text-body">
                 已經有帳號？<a href="{{ login_url }}"
                          class="rounded-xs font-medium text-fg-brand underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">登入</a>
             </p>

@@ -790,10 +790,19 @@ class NavigationLoginLogoutTests(TestCase):
 
 
 class AuthPageNavigationTests(TestCase):
-    """登入頁的導覽列只放站名（設計稿 07）。
+    """註冊和登入頁的導覽列只放站名（設計稿 04、07）。
 
-    不放「登入」「註冊」與漢堡選單，頁面下方已經有切換到註冊的連結。
+    不放「登入」「註冊」與漢堡選單，頁面下方已經有切換到登入或註冊的連結。
     """
+
+    def test_register_page_shows_site_name_only(self):
+        response = self.client.get(reverse("accounts:register"))
+        self.assertContains(response, f'href="{reverse("catalog:home")}"')
+        self.assertNotContains(response, "data-collapse-toggle")
+        self.assertNotContains(response, 'id="navbar-menu"')
+        # 只剩頁面下方「已經有帳號？登入」這個連結。
+        self.assertContains(response, f'href="{reverse("accounts:login")}"', count=1)
+        self.assertNotContains(response, f"{reverse('accounts:login')}?next=")
 
     def test_login_page_shows_site_name_only(self):
         response = self.client.get(reverse("accounts:login"))
