@@ -88,6 +88,31 @@ class UserAdminTests(TestCase):
         response = self.client.get(f"/admin/accounts/user/{user.pk}/change/")
         self.assertEqual(response.status_code, 200)
 
+    def test_email_can_be_filled_in_when_adding_user(self):
+        response = self.client.get("/admin/accounts/user/add/")
+        self.assertContains(response, 'name="email"')
+
+    def test_email_of_existing_user_cannot_be_changed(self):
+        """變更 Email 留到後續（PO 決定 Q4），已經建立的帳號在後台只能查看 Email。"""
+        user = get_user_model().objects.create_user(email="reader@example.com")
+        url = f"/admin/accounts/user/{user.pk}/change/"
+        self.assertNotContains(self.client.get(url), 'name="email"')
+        response = self.client.post(
+            url,
+            {
+                "email": "other@example.com",
+                "nickname": "新暱稱",
+                "is_active": "on",
+                "date_joined_0": "2026-12-01",
+                "date_joined_1": "12:00:00",
+            },
+        )
+        self.assertRedirects(response, "/admin/accounts/user/")
+        user.refresh_from_db()
+        # 其他欄位照常儲存，只有 Email 不變。
+        self.assertEqual(user.nickname, "新暱稱")
+        self.assertEqual(user.email, "reader@example.com")
+
 
 class CreateSuperuserCommandTests(TestCase):
     def test_createsuperuser_with_email(self):

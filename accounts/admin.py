@@ -45,3 +45,11 @@ class UserAdmin(BaseUserAdmin):
             },
         ),
     ]
+
+    def get_readonly_fields(self, request, obj=None):
+        readonly_fields = super().get_readonly_fields(request, obj)
+        if obj is None:
+            return readonly_fields
+        # 變更 Email 留到後續（PO 決定 Q4）。在後台改 Email 時，新地址會沿用
+        # 舊地址的驗證狀態，寄到舊地址的驗證連結也還能用，所以只能查看。
+        return [*readonly_fields, "email"]
