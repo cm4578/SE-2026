@@ -29,6 +29,7 @@ import { appendFileSync } from "node:fs";
 const DAY_MS = 86_400_000;
 const TAIPEI_OFFSET_MS = 8 * 3_600_000; // 台北 UTC+8，沒有夏令時間
 const USER_AGENT = "se-2026-daily-bot"; // GitHub API 要求每個請求都帶 User-Agent
+const BOT_LOGIN = "github-actions[bot]"; // 用 GITHUB_TOKEN 貼的留言，作者都是這個帳號
 
 const READY = "Ready";
 const IN_PROGRESS = "In progress";
@@ -652,6 +653,8 @@ export async function main(env = process.env, now = new Date()) {
       `/repos/${repo}/issues/${record.number}/comments`,
     );
     for (const c of comments) {
+      // repo 是公開的，任何人都能貼一則帶標記的留言，只認排程自己貼的
+      if (c.user?.login !== BOT_LOGIN) continue;
       const m =
         /<!-- daily-bot:(\d{4}-\d{2}-\d{2})(?: generated:(\S+))? -->/.exec(
           c.body ?? "",
