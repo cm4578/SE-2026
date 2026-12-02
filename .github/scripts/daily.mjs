@@ -96,10 +96,13 @@ async function rest(token, method, path, data) {
     },
     body: data ? JSON.stringify(data) : undefined,
   });
-  if (!res.ok)
-    throw new BotError(
+  if (!res.ok) {
+    const err = new BotError(
       `GitHub API ${method} ${path} 失敗（HTTP ${res.status}）：${await res.text()}`,
     );
+    err.status = res.status; // 呼叫端依狀態碼決定要略過還是註明沒讀到
+    throw err;
+  }
   return res.status === 204 ? null : res.json();
 }
 
@@ -212,6 +215,7 @@ export async function fetchActivity(token, repo, { since, devBranch }) {
   const branches = await restAll(token, `/repos/${repo}/branches`);
   const hasDev = branches.some((b) => b.name === devBranch);
   const commits = [];
+  const unread = []; // 比對失敗、無法確認有沒有新 commit 的分支
   if (hasDev) {
     for (const b of branches) {
       if ([devBranch, "main", "master"].includes(b.name)) continue;
@@ -223,8 +227,11 @@ export async function fetchActivity(token, repo, { since, devBranch }) {
           "GET",
           `/repos/${repo}/compare/${encodeURIComponent(devBranch)}...${head}`,
         );
-      } catch {
-        continue; // 例如分支跟 develop 沒有共同歷史，略過這一條
+      } catch (err) {
+        // 404 是分支跟 develop 沒有共同歷史（或剛被刪除），本來就沒得比，略過；
+        // 其他錯誤（例如限流）記下來，Daily 會註明這些分支沒有讀到
+        if (err.status !== 404) unread.push(b.name);
+        continue;
       }
       const fresh = (cmp.commits ?? []).filter(
         (c) =>
@@ -268,7 +275,7 @@ export async function fetchActivity(token, repo, { since, devBranch }) {
     .filter((p) => p.merged_at && new Date(p.merged_at) >= since)
     .map(pr)
     .sort((a, b) => a.number - b.number);
-  return { hasDev, devBranch, commits, open, merged };
+  return { hasDev, devBranch, commits, unread, open, merged };
 }
 
 // ---------- 整理內容（純函式，方便測試） ----------
@@ -493,6 +500,7 @@ export function buildReport({
   } else {
     L.push(`${sinceLabel}：`);
     const c = activity.commits;
+    const unread = activity.unread ?? [];
     L.push(
       `- 新 commit：` +
         (c.length
@@ -501,9 +509,14 @@ export function buildReport({
                 (x) => `${x.branch} ${x.count} 個（${x.authors.join("、")}）`,
               )
               .join("、")
-          : activity.hasDev
-            ? "沒有"
-            : `沒有（找不到 ${activity.devBranch} 分支，無法比對）`),
+          : !activity.hasDev
+            ? `沒有（找不到 ${activity.devBranch} 分支，無法比對）`
+            : unread.length
+              ? "讀到的分支都沒有"
+              : "沒有") +
+        (unread.length
+          ? `；⚠️ ${unread.length} 條分支沒有讀到，無法確認：${unread.join("、")}`
+          : ""),
     );
     L.push(
       `- 合併的 PR：` +
@@ -543,9 +556,17 @@ export function buildReport({
           `- ⚠️ PR #${p.number} ${p.title}｜${p.author}｜${waitText(ageDays(p.createdAt, now))}`,
       ),
     );
-  } else {
+  } else if (ok) {
     L.push(
       `看板和 PR 都沒有停在原地 ${staleDays} 天以上的。其他阻礙請回覆補充。`,
+    );
+  } else {
+    L.push(`看板沒有停在原地 ${staleDays} 天以上的卡。其他阻礙請回覆補充。`);
+  }
+  // PR 沒讀到時不能說「沒有」，請 SM 自己看
+  if (!ok) {
+    L.push(
+      "- ⚠️ PR 沒有讀到，無法確認有沒有停在原地的 PR，請 SM 到 PR 列表確認。",
     );
   }
 
