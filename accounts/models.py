@@ -6,6 +6,7 @@ from enum import StrEnum
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models, transaction
+from django.db.models.functions import Lower
 from django.utils import timezone
 
 
@@ -58,6 +59,17 @@ class User(AbstractUser):
     REQUIRED_FIELDS = []
 
     objects = UserManager()
+
+    class Meta(AbstractUser.Meta):
+        constraints = [
+            # Email 存入前都會轉成小寫（Q70）。沒經過 UserManager 直接寫入時，
+            # 由資料庫擋下只差大小寫的重複 Email。
+            models.UniqueConstraint(
+                Lower("email"),
+                name="user_email_case_insensitive_unique",
+                violation_error_message="這個 Email 已經註冊過",
+            ),
+        ]
 
     def __str__(self) -> str:
         return self.email

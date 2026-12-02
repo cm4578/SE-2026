@@ -9,6 +9,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import identify_hasher
 from django.core import mail
 from django.core.management import call_command
+from django.db import IntegrityError, transaction
 from django.http import HttpResponse
 from django.test import TestCase, override_settings
 from django.urls import include, path, reverse
@@ -146,6 +147,12 @@ class EmailCaseInsensitiveTests(TestCase):
     def test_get_by_natural_key_ignores_case(self):
         user = create_user(email="alice@example.com")
         self.assertEqual(User.objects.get_by_natural_key("ALICE@example.com"), user)
+
+    def test_database_rejects_emails_differing_only_in_case(self):
+        """沒經過 UserManager 直接寫入時，資料庫也擋下只差大小寫的 Email。"""
+        User.objects.create(email="Alice@Example.com", nickname="甲")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            User.objects.create(email="alice@example.com", nickname="乙")
 
     def test_migration_lowercases_existing_emails(self):
         user = create_user(email="mixed@example.com")
