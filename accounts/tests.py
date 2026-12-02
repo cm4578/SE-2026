@@ -3,12 +3,14 @@ import re
 from datetime import timedelta
 from io import StringIO
 
+from asgiref.sync import async_to_sync
 from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import SESSION_KEY, get_user_model
 from django.contrib.auth.hashers import identify_hasher
 from django.core import mail
 from django.core.management import call_command
+from django.db import IntegrityError, transaction
 from django.http import HttpResponse
 from django.test import Client, TestCase, override_settings
 from django.urls import include, path, reverse
@@ -88,6 +90,31 @@ class UserAdminTests(TestCase):
         response = self.client.get(f"/admin/accounts/user/{user.pk}/change/")
         self.assertEqual(response.status_code, 200)
 
+    def test_email_can_be_filled_in_when_adding_user(self):
+        response = self.client.get("/admin/accounts/user/add/")
+        self.assertContains(response, 'name="email"')
+
+    def test_email_of_existing_user_cannot_be_changed(self):
+        """變更 Email 留到後續（PO 決定 Q4），已經建立的帳號在後台只能查看 Email。"""
+        user = get_user_model().objects.create_user(email="reader@example.com")
+        url = f"/admin/accounts/user/{user.pk}/change/"
+        self.assertNotContains(self.client.get(url), 'name="email"')
+        response = self.client.post(
+            url,
+            {
+                "email": "other@example.com",
+                "nickname": "新暱稱",
+                "is_active": "on",
+                "date_joined_0": "2026-12-01",
+                "date_joined_1": "12:00:00",
+            },
+        )
+        self.assertRedirects(response, "/admin/accounts/user/")
+        user.refresh_from_db()
+        # 其他欄位照常儲存，只有 Email 不變。
+        self.assertEqual(user.nickname, "新暱稱")
+        self.assertEqual(user.email, "reader@example.com")
+
 
 class CreateSuperuserCommandTests(TestCase):
     def test_createsuperuser_with_email(self):
@@ -121,6 +148,18 @@ class EmailCaseInsensitiveTests(TestCase):
     def test_get_by_natural_key_ignores_case(self):
         user = create_user(email="alice@example.com")
         self.assertEqual(User.objects.get_by_natural_key("ALICE@example.com"), user)
+
+    def test_aget_by_natural_key_ignores_case(self):
+        """非同步登入（aauthenticate）查帳號時，Email 也不分大小寫。"""
+        user = create_user(email="alice@example.com")
+        aget_by_natural_key = async_to_sync(User.objects.aget_by_natural_key)
+        self.assertEqual(aget_by_natural_key("ALICE@example.com"), user)
+
+    def test_database_rejects_emails_differing_only_in_case(self):
+        """沒經過 UserManager 直接寫入時，資料庫也擋下只差大小寫的 Email。"""
+        User.objects.create(email="Alice@Example.com", nickname="甲")
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            User.objects.create(email="alice@example.com", nickname="乙")
 
     def test_migration_lowercases_existing_emails(self):
         user = create_user(email="mixed@example.com")
@@ -315,6 +354,19 @@ class VerifyEmailTests(TestCase):
         self.assertEqual(response.context["result"], VerificationResult.USED)
         self.assertContains(response, "這個驗證連結已經使用過，你的 Email 已完成驗證。")
         self.assertNotContains(response, "重寄驗證信")
+
+    def test_head_request_does_not_use_link(self):
+        """信箱或連結預覽服務先用 HEAD 檢查網址時，不會用掉連結。"""
+        url = reverse("accounts:verify_email", args=[self.token])
+        self.assertEqual(self.client.head(url).status_code, 200)
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.email_verified)
+        self.assertEqual(self.verify().context["result"], VerificationResult.VERIFIED)
+
+    def test_only_get_and_head_are_allowed(self):
+        url = reverse("accounts:verify_email", args=[self.token])
+        self.assertEqual(self.client.post(url).status_code, 405)
+        self.assertEqual(self.verify().context["result"], VerificationResult.VERIFIED)
 
     def test_link_expires_24_hours_after_sending(self):
         """驗收條件 3：逾期的連結不能完成驗證。"""
