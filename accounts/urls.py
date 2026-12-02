@@ -1,0 +1,12 @@
+from django.urls import path
+
+from . import views
+
+app_name = "accounts"
+
+urlpatterns = [
+    path("register/", views.register, name="register"),
+    path("email/sent/", views.verification_sent, name="verification_sent"),
+    path("email/resend/", views.resend_verification, name="resend_verification"),
+    path("email/verify/<str:token>/", views.verify_email, name="verify_email"),
+]

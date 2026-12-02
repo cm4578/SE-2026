@@ -1,9 +1,29 @@
+import hashlib
+import secrets
+from datetime import timedelta
+from enum import StrEnum
+
+from django.conf import settings
 from django.contrib.auth.models import AbstractUser, BaseUserManager
-from django.db import models
+from django.db import models, transaction
+from django.db.models.functions import Lower
+from django.utils import timezone
 
 
 class UserManager(BaseUserManager):
     use_in_migrations = True
+
+    @classmethod
+    def normalize_email(cls, email: str | None) -> str:
+        # Email 比對不分大小寫（PO 決定 Q70），整個 Email 轉成小寫後再存入或查詢。
+        return super().normalize_email(email).lower()
+
+    def get_by_natural_key(self, username: str | None) -> "User":
+        return super().get_by_natural_key(self.normalize_email(username))
+
+    async def aget_by_natural_key(self, username: str | None) -> "User":
+        # 非同步登入（aauthenticate）用這個方法查帳號，Email 也要先轉小寫。
+        return await super().aget_by_natural_key(self.normalize_email(username))
 
     def _create_user(self, email: str, password: str | None, **extra_fields) -> "User":
         if not email:
@@ -35,11 +55,110 @@ class UserManager(BaseUserManager):
 class User(AbstractUser):
     username = None
     email = models.EmailField("Email", unique=True)
+    nickname = models.CharField("暱稱", max_length=20)
+    # 不能用 is_active 表示：未驗證的帳號也要能登入（#12 驗收條件 1）。
+    email_verified = models.BooleanField("Email 已驗證", default=False)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
 
     objects = UserManager()
 
+    class Meta(AbstractUser.Meta):
+        constraints = [
+            # Email 存入前都會轉成小寫（Q70）。沒經過 UserManager 直接寫入時，
+            # 由資料庫擋下只差大小寫的重複 Email。
+            models.UniqueConstraint(
+                Lower("email"),
+                name="user_email_case_insensitive_unique",
+                violation_error_message="這個 Email 已經註冊過",
+            ),
+        ]
+
     def __str__(self) -> str:
         return self.email
+
+
+def hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+class VerificationResult(StrEnum):
+    VERIFIED = "verified"
+    USED = "used"
+    ALREADY_VERIFIED = "already_verified"
+    EXPIRED = "expired"
+    REPLACED = "replaced"
+    INVALID = "invalid"
+
+
+class EmailVerificationManager(models.Manager):
+    def issue(self, user: User) -> str:
+        """讓使用者先前寄出的連結失效，建立新連結，回傳放在網址裡的 token。"""
+        now = timezone.now()
+        token = secrets.token_urlsafe(16)
+        with transaction.atomic():
+            self.filter(
+                user=user, used_at__isnull=True, replaced_at__isnull=True
+            ).update(replaced_at=now)
+            self.create(user=user, token_hash=hash_token(token), sent_at=now)
+        return token
+
+    def verify(self, token: str) -> VerificationResult:
+        """用驗證連結裡的 token 驗證 Email，回傳結果。"""
+        verification = (
+            self.select_related("user").filter(token_hash=hash_token(token)).first()
+        )
+        if verification is None:
+            return VerificationResult.INVALID
+        if verification.used_at is not None:
+            return VerificationResult.USED
+        if verification.user.email_verified:
+            return VerificationResult.ALREADY_VERIFIED
+        if verification.replaced_at is not None:
+            return VerificationResult.REPLACED
+        now = timezone.now()
+        if now >= verification.sent_at + EmailVerification.VALID_FOR:
+            return VerificationResult.EXPIRED
+
+        with transaction.atomic():
+            # SQLite 會忽略 select_for_update()，改用有條件的更新，
+            # 確保同時開啟同一個連結或剛好重寄時，連結只會成功使用一次。
+            claimed = self.filter(
+                pk=verification.pk, used_at__isnull=True, replaced_at__isnull=True
+            ).update(used_at=now)
+            if not claimed:
+                return self.verify(token)
+            User.objects.filter(pk=verification.user_id).update(email_verified=True)
+        return VerificationResult.VERIFIED
+
+
+class EmailVerification(models.Model):
+    """寄給使用者的 Email 驗證連結。
+
+    連結寄出起 24 小時內有效，只能成功使用一次，重寄後先前的連結立即失效
+    （PO 決定 Q53）。Django 內建的 token 不記錄狀態，做不到後兩項，
+    所以每次寄出都存一筆。資料庫只存 token 的雜湊值，資料外洩時無法直接拿來驗證。
+    """
+
+    VALID_FOR = timedelta(hours=24)
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="email_verifications",
+        verbose_name="使用者",
+    )
+    token_hash = models.CharField("token 雜湊值", max_length=64, unique=True)
+    sent_at = models.DateTimeField("寄出時間")
+    used_at = models.DateTimeField("使用時間", null=True, blank=True)
+    replaced_at = models.DateTimeField("被新連結取代的時間", null=True, blank=True)
+
+    objects = EmailVerificationManager()
+
+    class Meta:
+        verbose_name = "Email 驗證連結"
+        verbose_name_plural = "Email 驗證連結"
+
+    def __str__(self) -> str:
+        return f"{self.user}（{timezone.localtime(self.sent_at):%Y-%m-%d %H:%M} 寄出）"

@@ -5,12 +5,165 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>{% block title %}二手書交易平台{% endblock %}</title>
+        <link rel="icon" href="{% static 'favicon.svg' %}" type="image/svg+xml">
+        <link rel="apple-touch-icon" href="{% static 'apple-touch-icon.png' %}">
         <link rel="stylesheet" href="{% static 'css/app.css' %}">
     </head>
     <body class="min-h-screen bg-neutral-secondary-soft text-body">
-        <main class="mx-auto max-w-5xl px-6 py-12">
-            {% block content %}{% endblock %}
+        {% comment %}
+            登入（#12）、登出（#12）與發布刊登（#15）的頁面還沒做好時，連結不顯示；
+            對應的網址名稱建立後自動出現。
+        {% endcomment %}
+        {% url 'accounts:login' as login_url %}
+        {% url 'accounts:logout' as logout_url %}
+        {% url 'catalog:listing_create' as publish_url %}
+        <nav class="bg-brand" aria-label="主要導覽">
+            <div class="ps-4 pe-2 lg:px-4">
+                <div class="mx-auto flex max-w-5xl items-center justify-between py-3">
+                    <a href="{% url 'catalog:home' %}"
+                       class="flex items-center gap-3 rounded-xs text-lg font-bold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+                        <img src="{% static 'nav-icon.svg' %}"
+                             alt=""
+                             width="32"
+                             height="32"
+                             class="shrink-0">
+                        二手書交易平台
+                    </a>
+                    <ul class="hidden items-center gap-6 lg:flex">
+                        {% if user.is_authenticated %}
+                            {% if publish_url %}
+                                <li class="flex">
+                                    <a href="{{ publish_url }}"
+                                       class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-colors duration-150 motion-reduce:transition-none border-transparent bg-white text-fg-brand hover:bg-brand-softer">發布刊登</a>
+                                </li>
+                            {% endif %}
+                            <li class="flex">
+                                <span class="max-w-40 truncate text-base text-white"
+                                      title="{{ user.nickname }}">{{ user.nickname }}</span>
+                            </li>
+                            {% if logout_url %}
+                                <li class="flex">
+                                    <form method="post" action="{{ logout_url }}">
+                                        {% csrf_token %}
+                                        <button type="submit"
+                                                class="rounded-xs font-medium text-white underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+                                            登出
+                                        </button>
+                                    </form>
+                                </li>
+                            {% endif %}
+                        {% else %}
+                            {% if login_url %}
+                                <li class="flex">
+                                    <a href="{{ login_url }}?next={{ request.get_full_path|urlencode }}"
+                                       class="rounded-xs font-medium text-white underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">登入</a>
+                                </li>
+                            {% endif %}
+                            <li class="flex">
+                                <a href="{% url 'accounts:register' %}"
+                                   class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-colors duration-150 motion-reduce:transition-none border-white bg-transparent text-white hover:bg-brand-strong">註冊</a>
+                            </li>
+                        {% endif %}
+                    </ul>
+                    <button type="button"
+                            class="group inline-flex size-11 items-center justify-center rounded-base text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-colors duration-150 motion-reduce:transition-none lg:hidden"
+                            data-collapse-toggle="navbar-menu"
+                            aria-controls="navbar-menu"
+                            aria-expanded="false">
+                        <span class="sr-only group-aria-expanded:hidden">開啟選單</span>
+                        <span class="sr-only hidden group-aria-expanded:inline">關閉選單</span>
+                        <svg class="size-6 group-aria-expanded:hidden"
+                             aria-hidden="true"
+                             xmlns="http://www.w3.org/2000/svg"
+                             width="24"
+                             height="24"
+                             fill="none"
+                             viewBox="0 0 24 24">
+                            <path stroke="currentColor" stroke-linecap="round" stroke-width="2" d="M5 7h14M5 12h14M5 17h14" />
+                        </svg>
+                        <svg class="hidden size-6 group-aria-expanded:block"
+                             aria-hidden="true"
+                             xmlns="http://www.w3.org/2000/svg"
+                             width="24"
+                             height="24"
+                             fill="none"
+                             viewBox="0 0 24 24">
+                            <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18 17.94 6M18 18 6.06 6" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            <div id="navbar-menu"
+                 class="hidden border-t border-brand-strong px-4 py-4 lg:hidden">
+                <ul class="flex flex-col gap-2">
+                    {% if user.is_authenticated %}
+                        <li>
+                            <p class="pb-2 text-sm text-white">
+                                已登入：<span class="font-medium">{{ user.nickname }}</span>
+                            </p>
+                        </li>
+                        {% if publish_url %}
+                            <li>
+                                <a href="{{ publish_url }}"
+                                   class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-colors duration-150 motion-reduce:transition-none border-transparent bg-white text-fg-brand hover:bg-brand-softer w-full">發布刊登</a>
+                            </li>
+                        {% endif %}
+                        {% if logout_url %}
+                            <li>
+                                <form method="post" action="{{ logout_url }}">
+                                    {% csrf_token %}
+                                    <button type="submit"
+                                            class="flex h-11 w-full items-center rounded-xs font-medium text-white underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+                                        登出
+                                    </button>
+                                </form>
+                            </li>
+                        {% endif %}
+                    {% else %}
+                        {% if login_url %}
+                            <li>
+                                <a href="{{ login_url }}?next={{ request.get_full_path|urlencode }}"
+                                   class="flex h-11 items-center rounded-xs font-medium text-white underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">登入</a>
+                            </li>
+                        {% endif %}
+                        <li>
+                            <a href="{% url 'accounts:register' %}"
+                               class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-colors duration-150 motion-reduce:transition-none border-white bg-transparent text-white hover:bg-brand-strong w-full">註冊</a>
+                        </li>
+                    {% endif %}
+                </ul>
+            </div>
+        </nav>
+        {% block email_banner %}
+            {% if user.is_authenticated and not user.email_verified %}
+                <div class="bg-warning-soft px-4 text-fg-warning">
+                    <div class="mx-auto flex max-w-5xl items-start gap-2 py-3">
+                        <svg class="mt-1 size-4 shrink-0"
+                             aria-hidden="true"
+                             xmlns="http://www.w3.org/2000/svg"
+                             width="24"
+                             height="24"
+                             fill="none"
+                             viewBox="0 0 24 24">
+                            <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 13V8m0 8h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                        </svg>
+                        <form method="post" action="{% url 'accounts:resend_verification' %}">
+                            {% csrf_token %}
+                            <p class="text-base text-pretty">
+                                你的 Email 尚未驗證，驗證後才能發布刊登。<button type="submit"
+                                                                class="ms-2 whitespace-nowrap rounded-xs font-medium underline underline-offset-4 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">重寄驗證信</button>
+                            </p>
+                        </form>
+                    </div>
+                </div>
+            {% endif %}
+        {% endblock email_banner %}
+        <main class="{% block main_class %}px-4 py-8 lg:py-12{% endblock %}">
+            <div class="mx-auto max-w-5xl">
+                {% block content %}{% endblock %}
+            </div>
         </main>
         <script src="{% static 'js/flowbite.min.js' %}" defer></script>
+        {% block scripts %}{% endblock %}
     </body>
 </html>

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block email_banner %}
+    {# 驗證結果頁不顯示「Email 尚未驗證」提示列（PO 決定 Q75）。 #}
+{% endblock email_banner %}
+{% block content %}
+    {% url 'accounts:login' as login_url %}
+    {% url 'catalog:listing_create' as publish_url %}
+    <div class="max-w-100">
+        <h1 class="text-2xl font-bold text-heading">Email 驗證</h1>
+        {% if result == "verified" %}
+            {% include "includes/alert.html" with kind="success" message="Email 驗證完成" extra_class="mt-6" %}
+        {% elif result == "used" %}
+            {% include "includes/alert.html" with kind="info" message="這個驗證連結已經使用過，你的 Email 已完成驗證。" extra_class="mt-6" %}
+        {% elif result == "already_verified" %}
+            {% include "includes/alert.html" with kind="info" message="你的 Email 已經完成驗證，不需要再使用這個連結。" extra_class="mt-6" %}
+        {% elif result == "expired" %}
+            {% include "includes/alert.html" with kind="danger" message="這個驗證連結已超過 24 小時，已經失效。" extra_class="mt-6" %}
+        {% elif result == "replaced" %}
+            {% include "includes/alert.html" with kind="danger" message="你已重新寄出驗證信，這個舊連結已失效，請使用最新一封信裡的連結。" extra_class="mt-6" %}
+        {% else %}
+            {% include "includes/alert.html" with kind="danger" message="找不到這個驗證連結，請確認網址是否完整。" extra_class="mt-6" %}
+        {% endif %}
+        <div class="mt-8 flex flex-col gap-3">
+            {% if result == "verified" and publish_url %}
+                <a href="{{ publish_url }}"
+                   class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none border-transparent bg-brand text-white hover:bg-brand-strong w-full">發布刊登</a>
+            {% elif offers_resend %}
+                {% if user.is_authenticated %}
+                    <form method="post" action="{% url 'accounts:resend_verification' %}">
+                        {% csrf_token %}
+                        <button type="submit"
+                                class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none border-transparent bg-brand text-white hover:bg-brand-strong w-full">
+                            重寄驗證信
+                        </button>
+                    </form>
+                {% elif login_url %}
+                    {# 未登入時先登入，登入後回到這頁，再按「重寄驗證信」（PO 決定 Q74、Q75）。 #}
+                    <a href="{{ login_url }}?next={{ request.get_full_path|urlencode }}"
+                       class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none border-transparent bg-brand text-white hover:bg-brand-strong w-full">登入後重寄</a>
+                {% endif %}
+            {% endif %}
+            <a href="{% url 'catalog:home' %}"
+               class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none border-default-medium bg-neutral-primary text-heading hover:bg-neutral-tertiary w-full">回首頁</a>
+        </div>
+    </div>
+{% endblock content %}
