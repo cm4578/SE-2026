@@ -1,0 +1,10 @@
+{% comment %}
+    只放站名的導覽列（設計稿 04 註冊、07 登入）：不放「登入」「註冊」，手機版也不放漢堡選單，
+    頁面下方已經有切換到登入或註冊的連結。站名高 44 px，導覽列和有按鈕時一樣高。
+    用法：在頁面覆寫 base.html 的 nav 區塊，{% block nav %}{% include "includes/nav_site_name_only.html" %}{% endblock nav %}。
+{% endcomment %}
+<div class="px-4">
+    <div class="mx-auto flex max-w-5xl items-center py-3">
+        {% include "includes/nav_site_name.html" with extra_class="h-11" %}
+    </div>
+</div>

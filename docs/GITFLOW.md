@@ -18,7 +18,7 @@
 4. 描述 2 到 15 個字，只能有中文、英文字母與數字，不加空格、標點或任何分隔符號。
 5. `feature` `bugfix` `docs` 從 `develop` 開出，合併回 `develop`。`release` 從 `develop` 開出、`hotfix` 從 `main` 開出，兩者都是先合併到 `main`，再合併回 `develop`。
 6. 所有合併都透過 PR，由作者以外的組員核准，並使用「Create a merge commit」。
-7. PR 與 commit 只寫 `Refs #N`，禁止寫 `Closes`、`Fixes`、`Resolves`。issue 由 PO 驗收後手動關閉。
+7. PR 與 commit 只寫 `Refs #N`，禁止寫 `Closes`、`Fixes`、`Resolves`。issue 由 PO 驗收後移到 Done，看板會自動關閉 issue。
 8. agent 可以自行建立本機分支；commit、push、開 PR 與打 tag 之前必須取得人的同意；禁止合併 PR、核准 PR 與 force push。
 
 ## 1. 專案設定
@@ -35,9 +35,9 @@
 | issue 編號 | `feature` `bugfix` `hotfix` 必填；`docs` 有對應 issue 時必填 |
 | 合併方式 | 只用「Create a merge commit」，不用 squash 與 rebase merge |
 | PR 核准 | 至少 1 位作者以外的組員 |
-| issue 參照 | 只用 `Refs #N`，issue 由 PO 手動關閉 |
+| issue 參照 | 只用 `Refs #N`。`feature` `bugfix` `docs` 的 PR 要在 Development 手動連結 issue，`release` 與 `hotfix` 的 PR 不連結；issue 由 PO 驗收後移到 Done 關閉 |
 | 版本號與 tag | `vMAJOR.MINOR.PATCH`，例如 `v1.0.0`（見第 7 節） |
-| 看板 | [軟體工程Agile](https://github.com/users/cm4578/projects/1) |
+| 看板 | [Agile+AI Final](https://github.com/users/cm4578/projects/2)。期中的舊看板已改名為「軟體工程Agile Midterm」並關閉 |
 
 本文件生效前已經存在的分支（例如 `docs/agile-workflow`）維持原名，禁止為了改名而重建或改寫。
 
@@ -64,7 +64,7 @@
 | `hotfix` | 修正 `main`（已繳交版本）上的錯誤 | `main` | 先 `main`，再 `develop` | `hotfix/40-循序圖錯字` |
 
 - 一條分支只處理一個 issue。同時做兩個 issue 時，開兩條分支。
-- **建議**分支在 3 天內（一個 Sprint）合併，避免和 `develop` 差太多。
+- **建議**分支在一個 Sprint（1 週）內合併，避免和 `develop` 差太多。
 - 分支 type 與 commit type 不必一一對應。例如 `feature` 分支上可以有 `test`、`refactor` 的 commit。
 
 ### 2.3 如何選擇 type
@@ -157,13 +157,13 @@ check_branch "docs/12-訂單流程循序圖"   # OK
 
    有未 commit 的變更時，先問人怎麼處理。禁止自行 `stash`、`reset` 或丟棄變更。
 
-2. 確認 issue 存在、沒有關閉，而且已經由 PO 接受（看板狀態為 Ready 或 In Progress）：
+2. 確認 issue 存在、沒有關閉，而且已經由 PO 接受、團隊承諾（看板狀態為 Ready 或 In progress）：
 
    ```bash
    gh issue view 12 --json number,title,state,labels,projectItems
    ```
 
-   issue 還在 AI Draft、帶有 `ai-invented` 標籤，或查不到看板狀態時，先問人，不要開分支。
+   issue 還在 AI Draft 或 Backlog、帶有 `ai-invented` 標籤，或查不到看板狀態時，先問人，不要開分支。Backlog 是 PO 已接受、團隊還沒承諾的狀態。
 
 3. 從最新的 `develop` 開出分支：
 
@@ -232,18 +232,18 @@ EOF
 
 - `--base` 必須明確指定。GitHub 預設分支是 `main`，省略 `--base` 會把 PR 開到 `main`。
 - PR 標題遵守 `COMMIT_CONVENTION.md` 的 header 格式，不放 issue 編號。
-- PR 內文必須包含 `Refs #<issue 編號>`，每個 issue 一行。
-- **禁止**在 PR 標題、PR 內文與 commit message 中使用 `Closes`、`Fixes`、`Resolves` 等關閉關鍵字。這些字會讓 issue 自動關閉，跳過 PO 驗收；寫在 commit message 裡的，還會在 release 合併到 `main` 時一次關閉所有相關 issue。commit message 的規則見 `COMMIT_CONVENTION.md` 6.2 節。
-- 開完 PR 後，回報 PR 連結，並提醒人把 Story 移到 In Review。
+- 有對應 issue 時，PR 內文必須包含 `Refs #<issue 編號>`，每個 issue 一行。
+- **禁止**在 PR 標題、PR 內文與 commit message 中使用 `Closes`、`Fixes`、`Resolves` 等關閉關鍵字。開到 `develop` 的 PR 會忽略這些字；寫在 commit message 或開到 `main` 的 PR 內文，合併到 `main` 時會自動關閉 issue，跳過 PO 驗收（見第 10 節）。commit message 的規則見 `COMMIT_CONVENTION.md` 6.2 節。
+- 開完 PR 後，回報 PR 連結；有對應 issue 時，提醒人在 PR 右側的 Development 連結 issue，看板會自動移到 In review。
 
 ### 4.5 審查與合併（由人執行）
 
 1. 作者以外的組員對照 issue 的驗收條件審查。禁止核准自己的 PR。
 2. 核准後，在 GitHub 選「Create a merge commit」合併。
 3. 合併後，在 PR 頁面按「Delete branch」刪除遠端分支。
-4. PO 逐條核對驗收條件，全部符合就手動關閉 issue，並移到 Done。
+4. PO 逐條核對驗收條件，全部符合就留言接受，再移到 Done，issue 會自動關閉。
 
-agent 禁止合併 PR、核准 PR，也禁止關閉 issue。
+agent 禁止合併 PR、核准 PR，也禁止關閉 issue 或把卡片移到 Done（移到 Done 會關閉 issue）。
 
 ### 4.6 合併後清理
 
@@ -272,6 +272,8 @@ git fetch --prune
    ```
 
 2. release 分支上只能做發布前的收尾：修正錯字、更新版本與繳交資訊、修正最後檢查發現的小錯誤。**禁止加入新功能**，新功能留到下一個版本。這些收尾直接 commit 在 release 分支上，仍須依 4.2 節取得同意。
+
+   **建議**在收尾時執行 `npm run changelog:write`，產生本版的 `CHANGELOG.md` 草稿。重跑會取代本版草稿，所以在最後一次產生後，由人核對版號、變更內容與關聯 issue，必要時修改文字，再依 4.2 節取得同意後 commit。
 3. 取得同意後 push，並開 PR 到 `main`。PR 內文列出這個版本包含的 issue，每個 issue 一行 `Refs #N`：
 
    ```bash
@@ -286,6 +288,8 @@ git fetch --prune
    Refs #12
    EOF
    ```
+
+   release 的 PR 不要在 Development 連結 issue，合併回 `develop` 的 PR 也一樣。開到 `main` 的 PR 合併時，GitHub 會自動關閉已連結的 issue，跳過 PO 驗收。
 
 4. 由人審查，並以「Create a merge commit」合併到 `main`。
 5. 在 `main` 上打 tag（見第 7 節）。
@@ -314,7 +318,7 @@ git fetch --prune
    ```
 
 2. 只修正這個問題，不夾帶其他變更。
-3. 開 PR 到 `main`（`--base main`），合併後打 PATCH 版本的 tag，例如 `v1.0.1`。
+3. 開 PR 到 `main`（`--base main`），不要在 Development 連結 issue（原因見第 5 節第 3 步）。合併後打 PATCH 版本的 tag，例如 `v1.0.1`。
 4. 再開 PR，把同一條 hotfix 分支合併回 `develop`。如果當時有還沒合併的 release 分支，改為合併到那條 release 分支。
 5. 兩個 PR 都合併後，由人刪除遠端的 hotfix 分支。
 
@@ -369,7 +373,7 @@ git fetch --prune
 
 1. **先看狀態再動作**：任何分支操作前，先執行 `git status` 與 `git fetch origin`，確認目前所在的分支與工作區狀態。
 2. **禁止捏造**：issue 編號、版本號與 PR 編號，只能來自使用者提供的內容或指令實際回傳的結果。
-3. **尊重人工關卡**：issue 沒有經過 PO 接受就不開分支；PR 由人合併；issue 由 PO 關閉。
+3. **尊重人工關卡**：issue 還沒到 Ready 就不開分支；PR 由人合併；issue 由 PO 驗收後移到 Done，由看板關閉。
 4. **先檢查名稱**：建立分支前必須通過 3.4 節的檢查，並自行確認 3.2 節的用語規則。
 5. **一次一個 issue**：發現工作範圍超出目前的 issue 時，停下來告訴人，建議另開 issue 與分支。禁止把無關的變更放進目前的分支。
 6. **遇到意外就停**：遇到衝突、`--ff-only` 失敗、push 被拒絕或分支已經存在時，回報狀況與建議的處理方式，由人決定。禁止用 force、reset 或刪除分支來繞過。
@@ -438,7 +442,7 @@ git push -u origin develop
 | `bugfix/31-修改` | 描述空泛 | `bugfix/31-同一本書重複售出` |
 | `release/期中繳交` | 缺少版本號 | `release/v1.0.0-期中繳交` |
 | 從 `develop` 開出 `hotfix/40-循序圖錯字` | hotfix 必須從 `main` 開出 | 從 `main` 開出 |
-| PR 內文寫 `Closes #12` | 合併後自動關閉 issue，跳過 PO 驗收 | `Refs #12` |
+| PR 內文或 commit message 寫 `Closes #12` | 開到 `develop` 的 PR 會忽略它，也不會建立連結；寫在 commit message 或開到 `main` 的 PR 內文，合併到 `main` 時會自動關閉 issue，跳過 PO 驗收 | `Refs #12`；`feature` `bugfix` `docs` 的 PR 再到 Development 手動連結 issue |
 | `gh pr create` 沒有加 `--base` | PR 會開到預設分支 `main` | 加上 `--base develop` |
 | 用 squash 把 release 合併到 `main` | `main` 與 `develop` 的歷史分岔，之後合併容易衝突 | 用「Create a merge commit」 |
 
@@ -447,7 +451,7 @@ git push -u origin develop
 ### 開分支前
 
 - [ ] 已用 `git status` 確認工作區乾淨
-- [ ] issue 存在、沒有關閉，而且已經由 PO 接受
+- [ ] issue 存在、沒有關閉，而且看板狀態是 Ready 或 In progress
 - [ ] 已依 2.3 節選定 type，並從正確的分支開出（`hotfix` 從 `main`，其他從 `develop`）
 - [ ] 來源分支已經用 `git pull --ff-only` 更新到最新
 - [ ] 分支名稱通過 3.4 節的檢查
@@ -459,5 +463,5 @@ git push -u origin develop
 - [ ] 分支只包含這個 issue 的變更
 - [ ] push 與開 PR 都已經取得人的同意
 - [ ] `--base` 正確：`feature` `bugfix` `docs` 是 `develop`；`release` 與 `hotfix` 先 `main`，再 `develop`
-- [ ] PR 標題符合 commit header 格式，內文有 `Refs #N`，沒有 `Closes`、`Fixes`、`Resolves`
+- [ ] PR 標題符合 commit header 格式；有對應 issue 時內文有 `Refs #N`；沒有 `Closes`、`Fixes`、`Resolves`
 - [ ] PR 內文寫明 AI 使用情形，AI 產出已經記錄到 Wiki 的「AI 使用紀錄」

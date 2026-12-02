@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% load static %}
+{% block nav %}
+    {% include "includes/nav_site_name_only.html" %}
+{% endblock nav %}
+{% block content %}
+    <div class="max-w-100 lg:mx-auto">
+        <h1 class="text-2xl font-bold text-heading">登入</h1>
+        {% for error in form.non_field_errors %}
+            {% include "includes/alert.html" with kind="danger" message=error extra_class="mt-6" %}
+        {% endfor %}
+        <form method="post" class="mt-6 flex flex-col gap-6" novalidate>
+            {% csrf_token %}
+            {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+            {% include "includes/form_field.html" with field=form.email type="email" autocomplete="email" hide_required_mark=True %}
+            {% include "includes/form_field.html" with field=form.password type="password" autocomplete="current-password" password_toggle=True hide_required_mark=True %}
+            <button type="submit"
+                    class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none border-transparent bg-brand text-white hover:bg-brand-strong mt-2 w-full">
+                登入
+            </button>
+        </form>
+        <p class="mt-6 text-center text-base text-body">
+            還沒有帳號？<a href="{% url 'accounts:register' %}"
+                     class="rounded-xs font-medium text-fg-brand underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">註冊</a>
+        </p>
+    </div>
+{% endblock content %}
+{% block scripts %}
+    <script src="{% static 'accounts/password-toggle.js' %}" defer></script>
+{% endblock scripts %}

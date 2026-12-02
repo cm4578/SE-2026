@@ -2,3 +2,8 @@
 __pycache__/
 *.py[cod]
 db.sqlite3
+/node_modules/
+/media/
+/static/css/app.css
+/static/css/files/
+/static/js/flowbite.min.js
