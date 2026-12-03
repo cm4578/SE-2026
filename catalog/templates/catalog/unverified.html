@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}發布刊登｜二手書交易平台{% endblock %}
+{% block email_banner %}{% endblock %}
+{% block content %}
+    <h1 class="text-2xl font-bold text-heading">發布刊登</h1>
+    <div class="flex items-start gap-3 rounded-base p-4 bg-neutral-tertiary text-heading mt-6 max-w-160"
+         role="status">
+        <svg class="mt-1 size-4 shrink-0"
+             aria-hidden="true"
+             xmlns="http://www.w3.org/2000/svg"
+             width="24"
+             height="24"
+             fill="none"
+             viewBox="0 0 24 24">
+            <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 11h2v5m-2 0h4m-2.592-8.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+        </svg>
+        <div class="min-w-0 flex-1 text-base text-pretty">
+            <p>驗證 Email 後才能發布刊登。</p>
+            <form method="post" action="{% url 'accounts:resend_verification' %}">
+                {% csrf_token %}
+                <button type="submit"
+                        class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none border-transparent w-full lg:w-auto bg-brand text-white hover:bg-brand-strong mt-4">重寄驗證信</button>
+            </form>
+        </div>
+    </div>
+{% endblock %}

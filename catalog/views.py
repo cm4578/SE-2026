@@ -1,5 +1,177 @@
-from django.shortcuts import render
+import logging
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_http_methods
+
+from .forms import PublishForm, normalize_isbn
+from .models import Book, Listing
+
+logger = logging.getLogger(__name__)
 
 
 def home(request):
     return render(request, "catalog/home.html")
+
+
+def store_image(field, upload, files):
+    # 先記下預定路徑，儲存後再更新為實際路徑；寫到一半失敗也能嘗試清除。
+    storage = field.storage
+    name = field.field.generate_filename(field.instance, upload.name)
+    name = storage.get_available_name(name, max_length=field.field.max_length)
+    files.append((storage, name))
+    stored = storage.save(name, upload, max_length=field.field.max_length)
+    files[-1] = (storage, stored)
+    setattr(field.instance, field.field.attname, stored)
+
+
+def save_listing(data, seller):
+    files = []
+    try:
+        with transaction.atomic():
+            fields = {
+                key: data[key]
+                for key in ("title", "category", "author", "publisher", "edition")
+            }
+            # 先寫入再處理 ISBN 衝突，避免 SQLite 併發時從讀取交易升級為寫入交易。
+            try:
+                with transaction.atomic():
+                    book = Book.objects.create(isbn=data["isbn"], **fields)
+                created = True
+            except IntegrityError:
+                book = (
+                    Book.objects.filter(isbn=data["isbn"]).first()
+                    if data["isbn"]
+                    else None
+                )
+                if book is None:
+                    raise
+                created = False
+            if created and data["cover"]:
+                store_image(book.cover, data["cover"], files)
+                book.save(update_fields=["cover"])
+            listing = Listing.objects.create(
+                publish_id=data["publish_id"],
+                book=book,
+                seller=seller,
+                **{
+                    key: data[key]
+                    for key in ("condition", "notes", "price", "payment", "shipping")
+                },
+            )
+            for position, upload in enumerate(data["photos"], 1):
+                photo = listing.photos.model(listing=listing, position=position)
+                store_image(photo.image, upload, files)
+                photo.save()
+            return listing
+    except BaseException:
+        # worker 逾時被中止（SystemExit）這類 BaseException 也要清掉已寫入的圖片。
+        for storage, name in files:
+            try:
+                storage.delete(name)
+            except Exception:
+                logger.exception("無法清除發布失敗的圖片 %s", name)
+        raise
+
+
+def publish_redirect(url, json_response, *, published):
+    if json_response:
+        return JsonResponse({"url": url, "published": published})
+    return redirect(url)
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+def listing_create(request):
+    if not request.user.email_verified:
+        return render(request, "catalog/unverified.html")
+    form = (
+        PublishForm(request.POST, request.FILES)
+        if request.method == "POST"
+        else PublishForm()
+    )
+    json_response = request.headers.get("Accept") == "application/json"
+    if form.is_bound:
+        valid = form.is_valid()
+        publish_id = form.cleaned_data.get("publish_id")
+        if publish_id is None:
+            messages.error(
+                request,
+                "表單已失效，已重新開啟發布表單，請重新填寫。",
+                extra_tags="expired-publish-form",
+            )
+            return publish_redirect(
+                reverse("catalog:listing_create"), json_response, published=False
+            )
+
+        previous = Listing.objects.filter(seller=request.user, publish_id=publish_id)
+        listing = previous.first()
+        created = False
+        if valid and listing is None:
+            try:
+                listing = save_listing(form.cleaned_data, request.user)
+                created = True
+            except IntegrityError:
+                # 同時送出的另一個請求可能已經完成相同的刊登。
+                listing = previous.first()
+                if listing is None:
+                    raise
+        if listing is not None:
+            tag = f"listing-{listing.pk}"
+            if created:
+                messages.success(request, "已發布刊登", extra_tags=tag)
+            else:
+                messages.info(
+                    request,
+                    "這份表單已經發布過。以下是先前發布的刊登。"
+                    "要刊登另一本書，請重新開啟發布表單。",
+                    extra_tags=tag,
+                )
+            return publish_redirect(
+                reverse("catalog:listing_detail", args=[listing.pk]),
+                json_response,
+                published=True,
+            )
+    if form.is_bound and json_response:
+        return JsonResponse({"errors": dict(form.errors)}, status=422)
+    return render(request, "catalog/publish.html", {"form": form})
+
+
+@login_required
+@require_GET
+def isbn_match(request):
+    if not request.user.email_verified:
+        return JsonResponse({"match": False}, status=403)
+    try:
+        isbn = normalize_isbn(request.GET.get("isbn"))
+    except ValidationError:
+        isbn = None
+    title = (
+        Book.objects.filter(isbn=isbn).values_list("title", flat=True).first()
+        if isbn
+        else None
+    )
+    return JsonResponse({"title": title})
+
+
+@login_required
+@require_GET
+def listing_detail(request, pk):
+    listing = get_object_or_404(
+        Listing.objects.select_related("book"), pk=pk, seller=request.user
+    )
+    # 回應遺失時，首次成功提示可能還在佇列，只顯示這筆刊登最近一次的結果。
+    notice = None
+    for message in messages.get_messages(request):
+        if message.extra_tags == f"listing-{pk}":
+            notice = message
+    return render(
+        request, "catalog/published.html", {"listing": listing, "notice": notice}
+    )

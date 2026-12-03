@@ -1,0 +1,88 @@
+from django.conf import settings
+from django.db import models
+
+CONDITION_GRADES = {
+    "5": ("全新", "未使用，封面、書背和內頁完整，無畫記、折痕或污漬。"),
+    "4": ("幾乎全新", "翻閱過但看不出明顯使用痕跡，內頁無畫記，書角可有極輕微磨痕。"),
+    "3": (
+        "狀況良好",
+        "可有輕微泛黃、少量折角或零星畫記。頁面完整，文字清楚，裝訂牢固。",
+    ),
+    "2": (
+        "使用痕跡明顯",
+        "有多處畫記、折痕、泛黃或封面磨損。頁面仍完整，內容可正常閱讀。",
+    ),
+    "1": (
+        "書況有缺損",
+        "有缺頁、脫頁、裝訂鬆脫，或有撕裂、水漬、污漬等影響閱讀的損傷。",
+    ),
+}
+CONDITIONS = [(value, name) for value, (name, _) in CONDITION_GRADES.items()]
+SHIPPING = [("pickup", "超商取貨"), ("delivery", "宅配")]
+PAYMENT = [("bank", "銀行轉帳"), ("electronic", "電子支付轉帳")]
+
+
+class Category(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+
+    def __str__(self):
+        return self.name
+
+
+class Book(models.Model):
+    title = models.CharField(max_length=100)
+    category = models.ForeignKey(Category, on_delete=models.PROTECT)
+    author = models.CharField(max_length=100, blank=True)
+    publisher = models.CharField(max_length=50, blank=True)
+    edition = models.CharField(max_length=20, blank=True)
+    isbn = models.CharField(max_length=13, unique=True, null=True, blank=True)
+    cover = models.ImageField(upload_to="covers/", blank=True)
+
+    def __str__(self):
+        return self.title
+
+
+class Listing(models.Model):
+    publish_id = models.UUIDField()
+    seller = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    book = models.ForeignKey(Book, on_delete=models.PROTECT)
+    condition = models.CharField(max_length=1, choices=CONDITIONS)
+    notes = models.CharField(max_length=200, blank=True)
+    price = models.PositiveBigIntegerField()
+    shipping = models.JSONField()
+    payment = models.JSONField()
+    status = models.CharField(
+        max_length=3,
+        choices=[(s, s) for s in ("上架中", "交易中", "已售出", "已下架")],
+        default="上架中",
+    )
+    published_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["seller", "publish_id"], name="unique_seller_publish_id"
+            )
+        ]
+
+    def __str__(self):
+        return self.book.title
+
+
+class ListingPhoto(models.Model):
+    listing = models.ForeignKey(
+        Listing, related_name="photos", on_delete=models.CASCADE
+    )
+    position = models.PositiveSmallIntegerField()
+    image = models.ImageField(upload_to="photos/")
+
+    class Meta:
+        ordering = ["position"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["listing", "position"], name="unique_listing_photo_position"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.listing} 第 {self.position} 張"

@@ -10,10 +10,6 @@
         <link rel="stylesheet" href="{% static 'css/app.css' %}">
     </head>
     <body class="min-h-screen bg-neutral-secondary-soft text-body">
-        {% comment %}
-            頁面還沒做好時（目前是發布刊登 #15），連結不顯示；
-            對應的網址名稱建立後自動出現。
-        {% endcomment %}
         {% url 'accounts:login' as login_url %}
         {% url 'accounts:logout' as logout_url %}
         {% url 'catalog:listing_create' as publish_url %}
