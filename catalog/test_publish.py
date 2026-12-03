@@ -1,3 +1,4 @@
+import zlib
 from io import BytesIO
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -7,8 +8,9 @@ from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
-from PIL import Image
+from PIL import Image, ImageCms, PngImagePlugin
 
+from catalog.forms import validate_image
 from catalog.models import Book, Category, Listing
 
 
@@ -104,6 +106,143 @@ class PublishTests(TestCase):
             SimpleUploadedFile("fake.jpg", b"bad"),
         ):
             self.assertContains(self.publish(photos=[photo(), bad]), "第 2 張")
+
+    def test_photo_metadata_is_removed(self):
+        def tagged_photo(fmt):
+            """帶 GPS、拍攝方向、XMP、註解與色彩描述檔的照片。"""
+            exif = Image.Exif()
+            exif[0x0112] = 6
+            exif[0x8825] = {
+                1: "N",
+                2: (25.0, 1.0, 34.56),
+                3: "E",
+                4: (121.0, 32.0, 10.0),
+            }
+            icc = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+            options = {
+                "exif": exif.tobytes(),
+                "icc_profile": icc,
+                "xmp": b"<x:xmpmeta/>",
+            }
+            if fmt == "JPEG":
+                options["comment"] = "拍攝地點"
+            elif fmt == "MPO":
+                options = {"exif": exif.tobytes(), "save_all": True}
+                options["append_images"] = [Image.new("RGB", (4, 3))]
+            elif fmt == "PNG":
+                options["pnginfo"] = PngImagePlugin.PngInfo()
+                options["pnginfo"].add_text("Comment", "拍攝地點")
+            stream = BytesIO()
+            Image.new("RGB", (4, 3)).save(stream, fmt, **options)
+            return SimpleUploadedFile("private.jpg", stream.getvalue())
+
+        for fmt in ("JPEG", "MPO", "PNG", "WEBP"):
+            with self.subTest(fmt=fmt):
+                response = self.publish(cover=tagged_photo(fmt), photos=[photo()])
+                self.assertEqual(response.status_code, 302)
+                with Listing.objects.latest("pk").book.cover.open("rb") as file:
+                    data = file.read()
+                with Image.open(BytesIO(data)) as stored:
+                    self.assertEqual(stored.format, "JPEG" if fmt == "MPO" else fmt)
+                    self.assertEqual(getattr(stored, "n_frames", 1), 1)
+                    # 只留拍攝方向，直拍照片才不會橫躺。
+                    self.assertEqual(dict(stored.getexif()), {0x0112: 6})
+                    self.assertFalse({"xmp", "comment", "Comment"} & set(stored.info))
+                    if fmt != "MPO":
+                        self.assertIn("icc_profile", stored.info)
+
+    def test_jfif_thumbnail_is_removed(self):
+        """移除 JFIF 內嵌縮圖，保留原本的密度與主圖。"""
+        original = photo("JPEG").read()
+        self.assertEqual(original[2:6], b"\xff\xe0\x00\x10")
+        # 1×1 的 RGB 縮圖佔 3 位元組，APP0 長度隨之增加。
+        tagged = (
+            original[:4]
+            + b"\x00\x13"
+            + original[6:18]
+            + b"\x01\x01\x10\x20\x30"
+            + original[20:]
+        )
+        cleaned = validate_image(SimpleUploadedFile("thumbnail.jpg", tagged))
+        self.assertEqual(cleaned.read(), original)
+
+    def test_jpeg_padding_before_restart_marker(self):
+        """RST 前有 FF 填充仍可發布，儲存後能完整解碼。"""
+        stream = BytesIO()
+        Image.new("RGB", (64, 32)).save(stream, "JPEG", restart_marker_blocks=1)
+        original = stream.getvalue()
+        offset = original.index(b"\xff\xd0")
+        padded = original[:offset] + b"\xff" * 256 + original[offset:]
+        cleaned = validate_image(SimpleUploadedFile("restart.jpg", padded))
+        with Image.open(cleaned) as stored, Image.open(BytesIO(original)) as expected:
+            stored.load()
+            self.assertEqual(stored.tobytes(), expected.tobytes())
+
+    def test_png_orientation_after_image_data(self):
+        """IDAT 後的 EXIF 只保留拍攝方向，移到第一個 IDAT 前。"""
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        exif[0x0110] = "相機"
+        stream = BytesIO()
+        Image.new("RGB", (4, 3)).save(stream, "PNG", exif=exif)
+        data = stream.getvalue()
+        start = data.index(b"eXIf") - 4
+        end = start + 12 + int.from_bytes(data[start : start + 4], "big")
+        iend = data.index(b"IEND") - 4
+        late = data[:start] + data[end:iend] + data[start:end] + data[iend:]
+        cleaned = validate_image(SimpleUploadedFile("late.png", late)).read()
+        self.assertLess(cleaned.index(b"eXIf"), cleaned.index(b"IDAT"))
+        with Image.open(BytesIO(cleaned)) as stored:
+            stored.load()
+            self.assertEqual(dict(stored.getexif()), {0x0112: 6})
+
+    def test_png_keeps_first_readable_orientation(self):
+        """包含多個 eXIf 時，採用第一個有效方向；方向 1 代表正向。"""
+        data = photo().read()
+        iend = data.index(b"IEND") - 4
+        for directions, expected in (((None, 1, 8), 1), ((None, 6, 8, None), 6)):
+            with self.subTest(directions=directions):
+                chunks = []
+                for orientation in directions:
+                    exif = Image.Exif()
+                    if orientation is not None:
+                        exif[0x0112] = orientation
+                    body = b"eXIf" + exif.tobytes()[6:]
+                    chunks.append(
+                        (len(body) - 4).to_bytes(4, "big")
+                        + body
+                        + zlib.crc32(body).to_bytes(4, "big")
+                    )
+                tagged = data[:iend] + b"".join(chunks) + data[iend:]
+                cleaned = validate_image(SimpleUploadedFile("multiple.png", tagged))
+                with Image.open(cleaned) as stored:
+                    stored.load()
+                    self.assertEqual(stored.getexif().get(0x0112, 1), expected)
+
+    def test_oversized_or_broken_images_are_rejected(self):
+        small = photo().read()
+        big = bytearray(small)
+        big[16:24] = (5001).to_bytes(4, "big") + (5000).to_bytes(4, "big")
+        big[29:33] = zlib.crc32(big[12:29]).to_bytes(4, "big")
+        idat = small.index(b"IDAT") - 4
+        no_idat = (
+            small[:idat] + small[idat + 12 + int.from_bytes(small[idat : idat + 4]) :]
+        )
+        for data, message in [
+            (bytes(big), "尺寸超過 2,500 萬像素"),
+            (no_idat, "請更換為可讀取的 JPEG、PNG 或 WebP 圖片"),
+        ]:
+            with self.subTest(message=message):
+                bad = SimpleUploadedFile("bad.png", data)
+                response = self.publish(photos=[photo(), bad])
+                self.assertContains(response, "第 2 張：" + message)
+        self.assertFalse(Listing.objects.exists())
+
+    def test_notes_count_line_breaks_once(self):
+        # 瀏覽器顯示 200 字，送出時換行變成 CRLF，共 202 個字元。
+        notes = "\r\n".join(["字" * 66] * 3)
+        self.assertEqual(self.publish(notes=notes).status_code, 302)
+        self.assertEqual(Listing.objects.get().notes, notes.replace("\r\n", "\n"))
 
     def test_current_categories(self):
         self.assertEqual(
@@ -296,10 +435,10 @@ class PublishTests(TestCase):
         self.assertEqual(listing.shipping, ["pickup", "delivery"])
         self.assertEqual(listing.payment, ["bank", "electronic"])
 
-    def test_error_summary_has_chinese_labels(self):
-        response = self.publish(title="", price="49")
-        self.assertContains(response, "書名：請填寫書名")
-        self.assertContains(response, "售價：售價最低 50 元")
+    def test_error_summary_links_to_fields(self):
+        content = self.publish(title="", price="49").content.decode()
+        self.assertRegex(content, r'href="#id_title"[^>]*>請填寫書名<')
+        self.assertRegex(content, r'href="#id_price"[^>]*>售價最低 50 元')
 
     def test_conditions_pair_name_and_description(self):
         response = self.client.get(self.url)

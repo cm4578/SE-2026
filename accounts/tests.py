@@ -11,7 +11,6 @@ from django.contrib.auth.hashers import identify_hasher
 from django.core import mail
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
-from django.http import HttpResponse
 from django.test import Client, TestCase, override_settings
 from django.urls import include, path, reverse
 from django.utils import timezone
@@ -518,11 +517,6 @@ class ResendVerificationTests(TestCase):
         self.assertEqual(mail.outbox, [])
 
 
-def stub_page(request):
-    return HttpResponse()
-
-
-# 模擬 #15 建立發布刊登頁面後的網址，確認頁面會連到這個網址名稱。
 urlpatterns = [
     path(
         "accounts/",
@@ -541,7 +535,6 @@ urlpatterns = [
             (
                 [
                     *catalog_urls.urlpatterns,
-                    path("listings/new/", stub_page, name="listing_create"),
                 ],
                 "catalog",
             )
@@ -614,7 +607,7 @@ class NavigationTests(TestCase):
         self.assertContains(response, 'title="小林的書櫃"')
         self.assertNotContains(response, f'href="{reverse("accounts:register")}"')
 
-    def test_verified_seller_can_open_publish_page(self):
+    def test_verified_seller_sees_publish_links(self):
         """桌面與手機導覽都提供發布刊登入口。"""
         self.client.force_login(create_user(email_verified=True))
         response = self.client.get(self.url)

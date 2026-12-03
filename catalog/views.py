@@ -70,7 +70,8 @@ def save_listing(data, seller):
                 store_image(photo.image, upload, files)
                 photo.save()
             return listing
-    except Exception:
+    except BaseException:
+        # worker 逾時被中止（SystemExit）這類 BaseException 也要清掉已寫入的圖片。
         for storage, name in files:
             try:
                 storage.delete(name)
@@ -139,13 +140,7 @@ def listing_create(request):
                 published=True,
             )
     if form.is_bound and json_response:
-        return JsonResponse(
-            {
-                "errors": dict(form.errors),
-                "labels": {key: form[key].label for key in form.errors},
-            },
-            status=422,
-        )
+        return JsonResponse({"errors": dict(form.errors)}, status=422)
     return render(request, "catalog/publish.html", {"form": form})
 
 
