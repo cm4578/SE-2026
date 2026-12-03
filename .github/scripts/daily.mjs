@@ -6,7 +6,9 @@
 // - 本期是哪一輪，由看板 Sprint 欄位的日期決定；每輪開新的紀錄 Issue 也會自動找到。
 // - Sprint Goal 從本期紀錄 Issue 內文「Sprint Goal：」那一行讀取。
 // - 純腳本，不使用 AI，不需要安裝套件（Node 18 以上）。
-// - 同一天重跑只會更新當天那則留言，不會重複貼。
+// - 同一天重跑只會更新當天那則留言，不會重複貼。當天那則讀完整、這次沒讀完整時，保留原本的留言。
+// - 開發活動沒讀完整時（分支或 PR 讀取失敗），留言的標記加上 partial。
+//   下一則 Daily 的開發活動從上一則讀完整的 Daily 算起，把漏掉的補列回來。
 // - 阻礙只列出「多久沒動」，原因要由人回覆補充。
 //
 // 環境變數：
@@ -300,6 +302,59 @@ export function recordTitleRegex(iterationTitle) {
   return new RegExp(iterationTitle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
 }
 
+// 排程貼的留言第一行是 <!-- daily-bot:日期 generated:產生時間 -->，
+// 開發活動沒讀完整時，在產生時間後面加 partial
+const MARKER_RE =
+  /<!-- daily-bot:(\d{4}-\d{2}-\d{2})(?: generated:(\S+))?( partial)? -->/;
+export const marker = (today, now, partial) =>
+  `<!-- daily-bot:${today} generated:${now.toISOString()}${partial ? " partial" : ""} -->`;
+
+// 開發活動讀完整：分支和 PR 都讀到，每條分支也都和 develop 比對過
+export const activityComplete = (a) =>
+  Boolean(a && !a.error && a.hasDev && !(a.unread ?? []).length);
+
+// 從紀錄 Issue 的留言找出今天和之前的 Daily，決定兩段從什麼時候算起：
+//   - 「完成」從上一則 Daily 算，不會重複列卡。看板讀不到時不會貼 Daily，所以每則的「完成」都是完整的。
+//   - 「開發活動」從上一則讀完整的 Daily 算，中間沒讀完整的 Daily 漏掉的，這次一起補列。
+// repo 是公開的，任何人都能貼一則帶標記的留言，只認排程自己貼的。
+export function findWindows(comments, { iteration, today }) {
+  const start = taipeiMidnight(iteration.startDate);
+  let todayComment = null;
+  const before = [];
+  for (const c of comments) {
+    if (c.user?.login !== BOT_LOGIN) continue;
+    const m = MARKER_RE.exec(c.body ?? "");
+    if (!m) continue;
+    const partial = Boolean(m[3]);
+    if (m[1] === today) {
+      todayComment = { id: c.id, url: c.html_url, partial };
+      continue;
+    }
+    const generated = new Date(m[2] ?? c.created_at);
+    if (m[1] < today && !Number.isNaN(generated.getTime()) && generated > start)
+      before.push({ day: m[1], generated, partial });
+  }
+  before.sort((a, b) => a.generated - b.generated);
+  const last = before.at(-1);
+  const lastFull = before.findLast((d) => !d.partial);
+  const missed = before.filter(
+    (d) => d.partial && (!lastFull || d.generated > lastFull.generated),
+  );
+  const label = (d) =>
+    d ? `自 ${mmdd(d.day)} Daily 以來` : `自 ${iteration.title} 開始以來`;
+  return {
+    todayComment,
+    since: last?.generated ?? start,
+    sinceLabel: label(last),
+    activitySince: lastFull?.generated ?? start,
+    activityLabel:
+      label(lastFull) +
+      (missed.length
+        ? `（${missed.map((d) => mmdd(d.day)).join("、")} Daily 的開發活動沒有讀完整，這次一起補列）`
+        : ""),
+  };
+}
+
 // 從紀錄 Issue 內文找 Sprint Goal。支援：
 //   - Sprint Goal：xxx   **Sprint Goal**: xxx   Sprint 目標：xxx
 //   ## Sprint Goal（下一行寫內容）
@@ -356,6 +411,7 @@ export function buildReport({
   now,
   since,
   sinceLabel,
+  activityLabel = sinceLabel,
   staleDays,
   goal,
   recordRef,
@@ -418,10 +474,10 @@ export function buildReport({
   );
 
   const L = [];
-  L.push(`<!-- daily-bot:${today} generated:${now.toISOString()} -->`);
+  L.push(marker(today, now, !activityComplete(activity)));
   L.push(`## ${mmdd(today)} Daily`, "");
   L.push(
-    "> 由 GitHub Actions 依看板自動整理，不使用 AI。重跑時會覆蓋這則留言，補充請用回覆。",
+    "> 由 GitHub Actions 依看板自動整理，不使用 AI。重跑時可能覆蓋這則留言，補充請用回覆。",
   );
   L.push(
     "> SM 請回覆「已確認」並補上阻礙；有阻礙或用了 AI 的人請各自回覆。",
@@ -512,7 +568,7 @@ export function buildReport({
   if (!ok) {
     L.push(`- 讀不到分支和 PR：${activity?.error ?? "未知原因"}`);
   } else {
-    L.push(`${sinceLabel}：`);
+    L.push(`${activityLabel}：`);
     const c = activity.commits;
     const unread = activity.unread ?? [];
     L.push(
@@ -679,41 +735,23 @@ export async function main(env = process.env, now = new Date()) {
     );
   }
 
-  // 上一則 Daily 產生的時間，決定「完成」和「開發活動」從什麼時候算起
-  let since = taipeiMidnight(iteration.startDate);
-  let sinceLabel = `自 ${iteration.title} 開始以來`;
-  let todayComment = null;
-  if (record) {
-    const comments = await restAll(
-      env.GITHUB_TOKEN,
-      `/repos/${repo}/issues/${record.number}/comments`,
-    );
-    for (const c of comments) {
-      // repo 是公開的，任何人都能貼一則帶標記的留言，只認排程自己貼的
-      if (c.user?.login !== BOT_LOGIN) continue;
-      const m =
-        /<!-- daily-bot:(\d{4}-\d{2}-\d{2})(?: generated:(\S+))? -->/.exec(
-          c.body ?? "",
-        );
-      if (!m) continue;
-      const generated = new Date(m[2] ?? c.created_at);
-      if (m[1] === today) todayComment = c;
-      else if (
-        m[1] < today &&
-        !Number.isNaN(generated.getTime()) &&
-        generated > since
-      ) {
-        since = generated;
-        sinceLabel = `自 ${mmdd(m[1])} Daily 以來`;
-      }
-    }
-  }
+  // 之前的 Daily 決定「完成」和「開發活動」從什麼時候算起，也找出今天已經貼的那則
+  const windows = findWindows(
+    record
+      ? await restAll(
+          env.GITHUB_TOKEN,
+          `/repos/${repo}/issues/${record.number}/comments`,
+        )
+      : [],
+    { iteration, today },
+  );
+  const { todayComment } = windows;
 
   // 開發活動讀不到時（例如 API 暫時失敗）照樣產生 Daily，只在那一段註明
   let activity;
   try {
     activity = await fetchActivity(env.GITHUB_TOKEN, repo, {
-      since,
+      since: windows.activitySince,
       devBranch,
     });
   } catch (err) {
@@ -726,8 +764,9 @@ export async function main(env = process.env, now = new Date()) {
     iteration,
     today,
     now,
-    since,
-    sinceLabel,
+    since: windows.since,
+    sinceLabel: windows.sinceLabel,
+    activityLabel: windows.activityLabel,
     staleDays,
     goal: record ? extractSprintGoal(record.body) : null,
     recordRef: record ? `#${record.number}` : null,
@@ -754,9 +793,28 @@ export async function main(env = process.env, now = new Date()) {
     }
   }
 
+  // 今天那則已經讀完整，這次開發活動沒讀完整時，不拿缺漏的內容蓋掉
+  const keep =
+    todayComment && !todayComment.partial && !activityComplete(activity);
+  if (keep) {
+    const msg =
+      `今天已經貼了讀完整的 Daily（${todayComment.url}），這次開發活動沒有讀完整，` +
+      `${dryRun ? "實際執行時會" : ""}保留原本的留言，不覆蓋。`;
+    annotate("warning", msg);
+    summary(msg);
+  }
+
   if (dryRun) {
     console.log("\n（DRY_RUN：只預覽，沒有貼留言）");
     return { posted: false, reason: "dry-run", body };
+  }
+  if (keep) {
+    return {
+      posted: false,
+      reason: "kept-complete",
+      issue: record.number,
+      body,
+    };
   }
   if (todayComment) {
     await rest(
@@ -765,9 +823,7 @@ export async function main(env = process.env, now = new Date()) {
       `/repos/${repo}/issues/comments/${todayComment.id}`,
       { body },
     );
-    console.log(
-      `\n已更新 #${record.number} 的今日 Daily：${todayComment.html_url}`,
-    );
+    console.log(`\n已更新 #${record.number} 的今日 Daily：${todayComment.url}`);
     return { posted: true, updated: true, issue: record.number, body };
   }
   const created = await rest(
