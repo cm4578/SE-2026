@@ -286,7 +286,8 @@ Daily 由排程先貼，SM 事後確認，見 Wiki「PO 決定」的 [Q81](https
 
 1. 每人在對應 Issue 更新進度，並把看板卡片移到正確的狀態。排程依看板整理，卡片沒移，Daily 就會漏列。
 2. 排程（`.github/workflows/daily.yml`）在 Sprint 第 2、4、6 天台北時間 09:17 左右，把 Daily 貼到本期 Sprint 紀錄 Issue。留言分成完成、進行中、開發活動、阻礙與 AI 幾段，另外列出 Sprint Goal 與進度。
-3. SM 看過後回覆「已確認」，並補上阻礙。內容有錯時在回覆中更正，不要改排程的留言，同一天重跑時可能被覆蓋。有阻礙或用了 AI 的人各自回覆。
+3. SM 確認排程貼出的內容。有錯或需要修正時，在回覆中更正，不要改排程的留言，同一天重跑時可能被覆蓋。更正可以人工寫，也可以請 AI 起草，只要 SM 最後確認沒問題即可，見 [Q84](https://github.com/cm4578/SE-2026/wiki/PO-%E6%B1%BA%E5%AE%9A#q84-daily-的更正可以用-ai)。
+4. SM 確認沒問題後回覆「已確認」，並補上阻礙。有阻礙或用了 AI 的人各自回覆。
 
 排程找的是開著、貼了 `sprint-record`、標題含本期名稱（例如「Sprint 5 紀錄」）的 Issue，Sprint Goal 讀內文「Sprint Goal：」那一行，用範本開就符合。排程沒有貼出時，SM 到 Actions 手動執行「Daily 紀錄」，預設只預覽，取消勾選才會貼出。
 
@@ -307,7 +308,7 @@ Story 起草與檢查的工具是 Claude Opus 5.5、GPT Astra 6.2／Sol 6.2。�
 | 依筆記起草候選 Story 與驗收條件 | 捏造筆記或規格書沒有的使用者、規則或數字 |
 | 列出遺漏的邊界情況、錯誤流程與非功能需求 | 決定範圍與優先順序，例如 MVP 要做什麼 |
 | 用 INVEST 檢查 Story，標出模糊用詞，拆分過大的 Story | 接受 Story，或判定是否通過驗收 |
-| 起草 UML 或程式、建議拆分 Task、摘要 Daily | 沒有人確認就 commit、push，或自動跑完整個流程 |
+| 起草 UML 或程式、建議拆分 Task、起草 Daily 的更正（排程本身不使用 AI，由 SM 最後確認） | 沒有人確認就 commit、push，或自動跑完整個流程 |
 | | 核准或合併 PR、關閉 issue、把卡片移到 Done |
 | | 接收機密資料或個資 |
 
