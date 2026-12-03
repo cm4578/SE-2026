@@ -405,10 +405,10 @@ class PublishTests(TestCase):
         self.assertEqual(listing.shipping, ["pickup", "delivery"])
         self.assertEqual(listing.payment, ["bank", "electronic"])
 
-    def test_error_summary_has_chinese_labels(self):
-        response = self.publish(title="", price="49")
-        self.assertContains(response, "書名：請填寫書名")
-        self.assertContains(response, "售價：售價最低 50 元")
+    def test_error_summary_links_to_fields(self):
+        content = self.publish(title="", price="49").content.decode()
+        self.assertRegex(content, r'href="#id_title"[^>]*>請填寫書名<')
+        self.assertRegex(content, r'href="#id_price"[^>]*>售價最低 50 元')
 
     def test_conditions_pair_name_and_description(self):
         response = self.client.get(self.url)

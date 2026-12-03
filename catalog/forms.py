@@ -24,7 +24,7 @@ def normalize_isbn(value):
     if re.fullmatch(r"97[89][0-9]{10}", digits):
         if sum(int(c) * (3 if i % 2 else 1) for i, c in enumerate(digits)) % 10 == 0:
             return digits
-    raise ValidationError("ISBN 格式或檢查碼不正確，請修正或清空。")
+    raise ValidationError("ISBN 格式或檢查碼不正確，請修正或清空")
 
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -284,13 +284,19 @@ class PublishForm(forms.Form):
         help_text="例如：初版、第 3 版、修訂版",
     )
     isbn = forms.CharField(
-        label="ISBN", required=False, help_text="可填 10 碼或 13 碼，可含連字號"
+        label="ISBN",
+        max_length=20,
+        required=False,
+        help_text="可填 10 碼或 13 碼，可含連字號",
     )
     cover = forms.FileField(
         label="封面圖",
         required=False,
         widget=forms.FileInput,
-        help_text="JPEG、PNG 或 WebP，5 MB 以內。",
+        help_text=(
+            "JPEG、PNG 或 WebP，5 MB 以內。"
+            "這是書本的封面，和下方的實拍照不同：實拍照要拍你手上的這本書。"
+        ),
     )
     condition = forms.ChoiceField(
         label="書況", choices=CONDITIONS, widget=ConditionSelect
@@ -326,19 +332,12 @@ class PublishForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for name, field in self.fields.items():
-            if name in ("shipping", "payment", "condition"):
+            if name == "shipping":
+                field.error_messages["required"] = "請至少選擇一種物流方式"
+            elif name in ("payment", "condition"):
                 field.error_messages["required"] = f"請選擇{field.label}"
-                continue
-            field.widget.attrs["class"] = (
-                "block min-h-11 w-full rounded-base border border-default-medium "
-                "bg-neutral-primary px-3 py-2 focus:border-brand focus:ring-brand "
-                "aria-invalid:border-danger"
-            )
-            field.error_messages["required"] = f"請填寫{field.label}"
-            if name == "photos":
-                field.widget.attrs["class"] = (
-                    "absolute inset-0 w-full cursor-pointer opacity-0"
-                )
+            else:
+                field.error_messages["required"] = f"請填寫{field.label}"
             if name in ("photos", "cover"):
                 field.widget.attrs["accept"] = "image/jpeg,image/png,image/webp"
 
@@ -359,5 +358,5 @@ class PublishForm(forms.Form):
             raise ValidationError("售價過高，超出可儲存的整數範圍。")
         price = int(digits)
         if price < 50:
-            raise ValidationError("售價最低 50 元。")
+            raise ValidationError("售價最低 50 元")
         return price

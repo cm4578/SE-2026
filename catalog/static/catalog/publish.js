@@ -4,63 +4,328 @@ if (toast) {
   setTimeout(() => toast.remove(), 5000);
 }
 
-function setupImages(form, name) {
+// 設計稿 02 發布刊登用到的 Flowbite 線條圖示。
+const ICON_PATHS = {
+  error: "M12 13V8m0 8h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",
+  info: "M10 11h2v5m-2 0h4m-2.592-8.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",
+  close: "M6 18 17.94 6M18 18 6.06 6",
+};
+// 邊框的 class：[一般, 錯誤]。錯誤時紅框（設計稿 02 錯誤狀態）。
+const CONTROL_FRAME = [
+  "border-default-medium focus:border-brand focus:ring-1 focus:ring-brand",
+  "border-danger ring-1 ring-danger focus:border-danger focus:ring-danger",
+];
+const OPTION_FRAME = ["border-default", "border-danger ring-1 ring-danger"];
+const PICKER_FRAME = ["border-default-strong", "border-danger ring-1 ring-danger"];
+const COVER_FRAME = ["border-default-medium", "border-danger ring-1 ring-danger"];
+
+function element(tag, className, ...children) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.append(...children);
+  return node;
+}
+
+function icon(name, className) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const path = document.createElementNS(svg.namespaceURI, "path");
+  const attributes = {
+    class: className, "aria-hidden": "true", width: "24", height: "24", fill: "none", viewBox: "0 0 24 24",
+  };
+  Object.entries(attributes).forEach(([key, value]) => svg.setAttribute(key, value));
+  const stroke = {
+    stroke: "currentColor", "stroke-linecap": "round", "stroke-linejoin": "round", "stroke-width": "2",
+    d: ICON_PATHS[name],
+  };
+  Object.entries(stroke).forEach(([key, value]) => path.setAttribute(key, value));
+  svg.append(path);
+  return svg;
+}
+
+function setFrame(node, [valid, invalid], isInvalid) {
+  node.classList.remove(...(isInvalid ? valid : invalid).split(" "));
+  node.classList.add(...(isInvalid ? invalid : valid).split(" "));
+}
+
+// ISBN 和平台上已有的書籍資料相同時的提示（設計稿 02 ISBN 已有書籍資料）。
+function showIsbnMatch(region, title) {
+  region.replaceChildren(element(
+    "div",
+    "flex items-start gap-3 rounded-base p-4 bg-neutral-tertiary text-heading mt-3",
+    icon("info", "mt-1 size-4 shrink-0"),
+    element(
+      "div",
+      "min-w-0 flex-1 text-base text-pretty",
+      element("p", "font-medium", "平台上已經有這個 ISBN 的書籍資料"),
+      element("p", "mt-1", "發布後會沿用已存的書名、作者、出版社、版次、分類和封面，你在這一區填的內容不會用到。"),
+      element("p", "mt-2 text-sm text-body", "已存的書名：" + title),
+    ),
+  ));
+}
+
+function describe(node, id, add, first) {
+  const ids = (node.getAttribute("aria-describedby") || "").split(" ").filter(token => token && token !== id);
+  if (add) ids[first ? "unshift" : "push"](id);
+  if (ids.length) node.setAttribute("aria-describedby", ids.join(" "));
+  else node.removeAttribute("aria-describedby");
+}
+
+// 欄位錯誤：輸入框紅框、aria-invalid，aria-describedby 依設計稿把錯誤說明排在提示前面；
+// 選項群組把錯誤說明接在提示後面，紅框加在每個選項上。
+function setInvalid(name, invalid) {
+  const node = document.getElementById("id_" + name);
+  if (!node) return;
+  const errorId = node.id + "_error";
+  if (node.tagName === "FIELDSET") {
+    describe(node, errorId, invalid, false);
+    node.querySelectorAll("label").forEach(label => setFrame(label, OPTION_FRAME, invalid));
+    return;
+  }
+  describe(node, errorId, invalid, true);
+  if (invalid) node.setAttribute("aria-invalid", "true");
+  else node.removeAttribute("aria-invalid");
+  const card = name === "cover" && document.getElementById("cover-preview").firstElementChild;
+  if (name === "photos") setFrame(node.closest("label"), PICKER_FRAME, invalid);
+  else if (card) setFrame(card, COVER_FRAME, invalid);
+  else setFrame(node, CONTROL_FRAME, invalid);
+}
+
+// 摘要與照片共用目前的編號，連結則固定指向同一個檔案的移除按鈕。
+function showPhotoError(index, message) {
+  const captionText = "第 " + (index + 1) + " 張：";
+  const item = document.getElementById("photos-preview").children[index];
+  const [tile, caption] = item.children;
+  const error = element(
+    "p",
+    "mt-2 text-sm text-fg-danger",
+    element("span", "flex items-center gap-1", icon("error", "size-3.5 shrink-0"), captionText),
+    element("span", "block", message),
+  );
+  const remove = tile.querySelector("button");
+  error.id = remove.id + "-error";
+  remove.setAttribute("aria-describedby", error.id);
+  caption.hidden = true;
+  caption.after(error);
+  setFrame(tile, OPTION_FRAME, true);
+  return {target: remove, message: captionText + message};
+}
+
+function clearErrors(form) {
+  form.querySelectorAll('[id$="_error"]').forEach(node => {
+    node.hidden = true;
+    node.lastElementChild.replaceChildren();
+    setInvalid(node.id.slice(3, -6), false);
+  });
+  document.querySelectorAll('#photos-preview [id$="-error"]').forEach(node => {
+    node.parentElement.querySelector("button").removeAttribute("aria-describedby");
+    node.previousElementSibling.hidden = false;
+    setFrame(node.parentElement.firstElementChild, OPTION_FRAME, false);
+    node.remove();
+  });
+}
+
+function showErrors(summary, errors, submittedPhotoIds, currentPhotos) {
+  const list = element("ul", "mt-2 list-disc space-y-1 ps-4");
+  let fieldCount = 0;
+  for (const [name, messages] of Object.entries(errors)) {
+    const target = document.getElementById("id_" + name);
+    const fieldMessages = [];
+    const links = [];
+    for (const message of messages) {
+      if (name === "photos") {
+        const match = /^第 (\d+) 張：(.+)$/s.exec(message);
+        if (match) {
+          const id = submittedPhotoIds[Number(match[1]) - 1];
+          const index = currentPhotos.findIndex(photo => photo.id === id);
+          if (index >= 0) links.push(showPhotoError(index, match[2]));
+          continue;
+        }
+        // 張數已符合限制時，先前的數量錯誤已解除。
+        if (currentPhotos.length >= 1 && currentPhotos.length <= 5) continue;
+      }
+      fieldMessages.push(message);
+      links.push({target, message});
+    }
+    if (!links.length) continue;
+    fieldCount++;
+    const fieldError = document.getElementById("id_" + name + "_error");
+    if (fieldError && fieldMessages.length) {
+      fieldError.lastElementChild.replaceChildren(...fieldMessages.map(message => element("span", "block", message)));
+      fieldError.hidden = false;
+      setInvalid(name, true);
+    }
+    for (const {target, message} of links) {
+      const link = element(
+        "a",
+        "rounded-xs underline underline-offset-4 hover:no-underline focus-visible:outline-2 " +
+          "focus-visible:outline-offset-2 focus-visible:outline-brand",
+        message,
+      );
+      if (target) link.href = "#" + target.id;
+      list.append(element("li", "", target ? link : message));
+    }
+  }
+  summary.hidden = fieldCount === 0;
+  summary.replaceChildren(
+    icon("error", "mt-1 size-4 shrink-0"),
+    element(
+      "div",
+      "min-w-0 flex-1 text-base text-pretty",
+      element("p", "font-medium", "有 " + fieldCount + " 個地方需要修正："),
+      list,
+    ),
+  );
+}
+
+function showFailure(summary, message) {
+  summary.hidden = false;
+  summary.replaceChildren(
+    icon("error", "mt-1 size-4 shrink-0"),
+    element("div", "min-w-0 flex-1 text-base text-pretty", element("p", "", message)),
+  );
+}
+
+function setupImages(form, name, onPhotosChanged) {
   const input = form.elements[name];
-  const preview = document.getElementById(name + "-preview");
   const multiple = input.multiple;
-  let files = [];
+  const preview = document.getElementById(name + "-preview");
+  const inputClass = input.className;
+  let nextId = 1;
+  let items = [];
   let urls = [];
+  function image(file, alt, className) {
+    const node = element("img", className);
+    node.alt = alt;
+    node.src = URL.createObjectURL(file);
+    urls.push(node.src);
+    return node;
+  }
+  function showPhotos(skipped) {
+    input.disabled = items.length >= 5;
+    document.getElementById("photo-limit-message").textContent = skipped
+      ? `最多 5 張，已略過 ${skipped} 張` : "";
+    document.getElementById("photo-picker-label").textContent = input.disabled
+      ? "已選滿 5 張，移除後才能再加入" : "選擇照片";
+    preview.hidden = !items.length;
+    preview.replaceChildren(...items.map(({id, file}, index) => {
+      const caption = "第 " + (index + 1) + " 張";
+      const remove = element(
+        "button",
+        "group absolute end-0 top-0 inline-flex size-11 items-center justify-center rounded-base " +
+          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
+        element(
+          "span",
+          "inline-flex size-8 items-center justify-center rounded-base border border-default bg-neutral-primary " +
+            "text-heading group-hover:bg-neutral-tertiary transition-colors duration-150 motion-reduce:transition-none",
+          icon("close", "size-4"),
+        ),
+      );
+      remove.id = "remove-photo-" + id;
+      remove.type = "button";
+      remove.setAttribute("aria-label", "移除" + caption);
+      remove.addEventListener("click", () => {
+        items.splice(index, 1);
+        refresh();
+        input.focus();
+      });
+      const tile = element(
+        "div",
+        "relative aspect-[3/4] w-full overflow-hidden rounded-xs border border-default bg-neutral-tertiary",
+        image(file, caption, "size-full object-cover"),
+        remove,
+      );
+      return element("li", "", tile, element("p", "mt-2 text-sm text-body", caption));
+    }));
+  }
+  function showCover() {
+    const invalid = input.getAttribute("aria-invalid") === "true";
+    if (!items.length) {
+      preview.replaceChildren();
+      preview.before(input);
+      input.className = inputClass;
+      setFrame(input, CONTROL_FRAME, invalid);
+      return;
+    }
+    const [{file}] = items;
+    input.className = "sr-only";
+    const change = element(
+      "label",
+      "cursor-pointer rounded-xs text-base font-medium text-fg-brand underline-offset-4 hover:underline " +
+        "has-focus-visible:outline-2 has-focus-visible:outline-brand",
+      "更換",
+      input,
+    );
+    change.htmlFor = input.id;
+    const remove = element(
+      "button",
+      "rounded-xs font-medium text-fg-brand underline-offset-4 hover:underline focus-visible:outline-2 " +
+        "focus-visible:outline-offset-2 focus-visible:outline-brand text-base",
+      "移除",
+    );
+    remove.type = "button";
+    remove.setAttribute("aria-label", "移除封面圖");
+    remove.addEventListener("click", () => {
+      items = [];
+      refresh();
+      input.focus();
+    });
+    // 檔案大小以 0.1 MB 為單位無條件進位，超過 5 MB 的檔案不會顯示成 5.0 MB。
+    const size = (Math.ceil(file.size / 104857.6) / 10).toFixed(1) + " MB";
+    const card = element(
+      "div",
+      "flex items-center gap-4 rounded-base border border-default-medium p-3",
+      image(file, "封面圖預覽", "h-24 w-18 shrink-0 rounded-xs border border-default object-cover"),
+      element(
+        "div",
+        "min-w-0 flex-1",
+        element("p", "truncate text-base text-body", file.name),
+        element("p", "text-sm text-body-subtle tabular-nums", size),
+        element("div", "mt-2 flex gap-4", change, remove),
+      ),
+    );
+    setFrame(card, COVER_FRAME, invalid);
+    preview.replaceChildren(card);
+  }
   function refresh(skipped = 0) {
     urls.forEach(url => URL.revokeObjectURL(url));
     urls = [];
-    preview.replaceChildren();
-    input.disabled = multiple && files.length >= 5;
     if (multiple) {
-      document.getElementById("photo-limit-message").textContent = skipped
-        ? `最多 5 張，已略過 ${skipped} 張` : "";
-      document.getElementById("photo-picker-label").textContent = input.disabled
-        ? "已選滿 5 張，移除後才能再加入" : "選擇照片";
-    }
-    files.forEach((file, index) => {
-      const card = document.createElement("div");
-      const image = document.createElement("img");
-      const caption = multiple ? "第 " + (index + 1) + " 張" : "封面圖";
-      image.alt = caption;
-      image.className = "aspect-[3/4] w-full rounded-sm object-cover";
-      image.src = URL.createObjectURL(file);
-      urls.push(image.src);
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.textContent = "移除";
-      remove.setAttribute("aria-label", "移除" + caption);
-      remove.className = "min-h-11 px-2 text-fg-brand underline";
-      remove.onclick = () => {
-        files.splice(index, 1);
-        refresh();
-      };
-      card.append(image, caption, remove);
-      preview.append(card);
-    });
+      showPhotos(skipped);
+      onPhotosChanged();
+    } else showCover();
   }
   input.addEventListener("change", () => {
     if (!input.files.length) return;
-    const selected = multiple ? [...files, ...input.files] : [...input.files];
-    files = selected.slice(0, multiple ? 5 : 1);
+    const focused = document.activeElement === input;
+    const added = Array.from(input.files, file => ({id: nextId++, file}));
+    const selected = multiple ? [...items, ...added] : added;
+    items = selected.slice(0, multiple ? 5 : 1);
     input.value = "";
-    refresh(selected.length - files.length);
+    refresh(selected.length - items.length);
+    if (focused) input.focus();
   });
-  return data => {
-    data.delete(name);
-    files.forEach(file => data.append(name, file));
-  };
+  return () => items.slice();
 }
 
 function setupPublish(form) {
   let publicationConfirmed = false;
+  const submit = form.querySelector('[type="submit"]');
   window.addEventListener("pageshow", event => {
-    if (event.persisted && publicationConfirmed) window.location.reload();
+    if (!event.persisted) return;
+    // 從上一頁的快取回到表單時，送出按鈕可能還是停用的。
+    if (publicationConfirmed) window.location.reload();
+    else submit.disabled = false;
   });
-  const images = ["cover", "photos"].map(name => setupImages(form, name));
+  const summary = document.getElementById("summary");
+  let errors = null;
+  let submittedPhotoIds = [];
+  function refreshErrors() {
+    if (!errors) return;
+    clearErrors(form);
+    showErrors(summary, errors, submittedPhotoIds, getPhotos());
+  }
+  const getCover = setupImages(form, "cover");
+  const getPhotos = setupImages(form, "photos", refreshErrors);
   const isbn = form.elements.isbn;
   const hint = document.getElementById("isbn-match");
   isbn.addEventListener("input", () => { hint.textContent = ""; });
@@ -73,7 +338,7 @@ function setupPublish(form) {
       const response = await fetch(url);
       const {title} = await response.json();
       if (isbn.value === value && title) {
-        hint.textContent = "平台上已經有這個 ISBN 的書籍資料。發布後會沿用已存的書名、作者、出版社、版次、分類和封面。已存的書名：" + title;
+        showIsbnMatch(hint, title);
       }
     } catch {
       // 送出時伺服器仍會重新比對。
@@ -81,16 +346,27 @@ function setupPublish(form) {
   });
   form.addEventListener("submit", async event => {
     event.preventDefault();
-    const submit = form.querySelector('[type="submit"]');
     if (submit.disabled) return;
     submit.disabled = true;
-    const summary = document.getElementById("summary");
+    errors = null;
+    summary.hidden = true;
+    clearErrors(form);
+    let failure = "無法確認發布結果，請檢查網路連線。";
     try {
       const data = new FormData(form);
-      images.forEach(append => append(data));
+      const photos = getPhotos();
+      submittedPhotoIds = photos.map(photo => photo.id);
+      data.delete("photos");
+      photos.forEach(({file}) => data.append("photos", file));
+      data.delete("cover");
+      getCover().forEach(({file}) => data.append("cover", file));
       const response = await fetch(form.action, {
         method: "POST", body: data, headers: {Accept: "application/json"}
       });
+      // 收到回應就不是網路問題：403 多半是登入狀態改變，其他是伺服器錯誤。
+      failure = response.status === 403
+        ? "頁面已過期，請重新整理頁面後再發布。"
+        : "伺服器發生錯誤，請稍後再試一次。";
       if (response.redirected) {
         location.assign(response.url);
         return;
@@ -106,33 +382,18 @@ function setupPublish(form) {
         return;
       }
       if (!result.errors) throw new Error();
-      form.querySelectorAll('[id$="_error"]').forEach(node => {node.textContent = "";});
-      form.querySelectorAll("[aria-invalid]").forEach(node => node.removeAttribute("aria-invalid"));
-      const entries = Object.entries(result.errors);
-      summary.textContent = "有 " + entries.length + " 個地方需要修正：";
-      const list = document.createElement("ul");
-      for (const [name, errors] of entries) {
-        const errorId = "id_" + name + "_error";
-        const fieldError = document.getElementById(errorId);
-        if (fieldError) fieldError.textContent = errors.join(" ");
-        form.querySelectorAll('[name="' + name + '"]').forEach(node => {
-          node.setAttribute("aria-invalid", "true");
-          node.setAttribute("aria-errormessage", errorId);
-        });
-        for (const error of errors) {
-          const item = document.createElement("li");
-          item.textContent = result.labels[name] + "：" + error;
-          list.append(item);
-        }
+      errors = result.errors;
+      refreshErrors();
+      if (summary.hidden) {
+        errors = null;
+        showFailure(summary, "照片已變更，這次沒有發布，請再送出一次。");
       }
-      summary.append(list);
     } catch {
-      summary.textContent = "無法確認發布結果，請檢查網路連線。";
-    } finally {
-      submit.disabled = false;
+      showFailure(summary, failure);
     }
-    summary.hidden = false;
-    summary.focus();
+    // 成功時已經離開這一頁，只有失敗才重新啟用送出按鈕。
+    submit.disabled = false;
+    if (!summary.hidden) summary.focus();
   });
 }
 const publishForm = document.getElementById("publish");
