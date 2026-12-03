@@ -70,7 +70,8 @@ def save_listing(data, seller):
                 store_image(photo.image, upload, files)
                 photo.save()
             return listing
-    except Exception:
+    except BaseException:
+        # worker 逾時被中止（SystemExit）這類 BaseException 也要清掉已寫入的圖片。
         for storage, name in files:
             try:
                 storage.delete(name)
