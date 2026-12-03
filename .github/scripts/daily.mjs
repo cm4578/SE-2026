@@ -358,19 +358,29 @@ export function findWindows(comments, { iteration, today }) {
 // 從紀錄 Issue 內文找 Sprint Goal。支援：
 //   - Sprint Goal：xxx   **Sprint Goal**: xxx   Sprint 目標：xxx
 //   ## Sprint Goal（下一行寫內容）
+// 只去掉欄位名稱前後的 ** 或 __，目標裡的不動，例如 BOOK__TITLE 不會變成 BOOKTITLE。
 export function extractSprintGoal(body) {
-  const lines = (body ?? "")
-    .split(/\r?\n/)
-    .map((l) => l.replace(/\*\*|__/g, "").trim());
+  const lines = (body ?? "").split(/\r?\n/).map((l) => l.trim());
   const key = String.raw`(?:sprint\s*goal|sprint\s*目標)`;
+  // 第 1 組是欄位名稱前的粗體記號，第 2、3 組是它在冒號前或冒號後的結尾。
+  // 用 \1 對回同一種記號；前面沒有記號時 \1 只對到空字串，不會吃掉目標開頭的 ** 或 __
   const inline = new RegExp(
-    String.raw`^(?:[-*+]\s+|#{1,6}\s+)?${key}\s*[：:]\s*(.+)$`,
+    String.raw`^(?:[-*+]\s+|#{1,6}\s+)?(\*\*|__)?${key}(\1)?\s*[：:]\s*(\1)?\s*(.+)$`,
     "i",
   );
-  const heading = new RegExp(String.raw`^#{1,6}\s+${key}\s*[：:]?\s*$`, "i");
+  const heading = new RegExp(
+    String.raw`^#{1,6}\s+(\*\*|__)?${key}(?:\1)?\s*[：:]?\s*(?:\1)?$`,
+    "i",
+  );
   for (let k = 0; k < lines.length; k++) {
     const m = inline.exec(lines[k]);
-    if (m) return m[1].trim();
+    if (m) {
+      const [, bold, closedBefore, closedAfter, goal] = m;
+      // 整行包在粗體裡（**Sprint Goal：xxx**）時，結尾的記號屬於欄位名稱那組，要去掉
+      return bold && !closedBefore && !closedAfter && goal.endsWith(bold)
+        ? goal.slice(0, -bold.length).trim()
+        : goal.trim();
+    }
     if (heading.test(lines[k])) {
       const next = lines.slice(k + 1).find((l) => l);
       if (next && !next.startsWith("#"))
