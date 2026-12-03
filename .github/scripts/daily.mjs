@@ -9,7 +9,7 @@
 // - 同一天重跑只會更新當天那則留言，不會重複貼。當天那則讀完整、這次沒讀完整時，保留原本的留言。
 // - 開發活動沒讀完整時（分支或 PR 讀取失敗），留言的標記加上 partial。
 //   下一則 Daily 的開發活動從上一則讀完整的 Daily 算起，把漏掉的補列回來。
-// - 阻礙只列出「多久沒動」，原因要由人回覆補充。
+// - 阻礙只列出卡片停在 In progress、In review 幾天，以及 PR 開啟幾天，原因要由人回覆補充。
 //
 // 環境變數：
 //   PROJECT_TOKEN      classic PAT，勾 read:project（SE-2026 是 private 才需要再勾 repo）。只用來讀看板。
@@ -18,7 +18,7 @@
 //   PROJECT_OWNER      看板擁有者，預設 cm4578。
 //   PROJECT_NUMBER     看板編號，預設 2（網址 projects/2）。
 //   DEV_BRANCH         開發主線，預設 develop。分支的新 commit 以「比 develop 多出來的」計算。
-//   STALE_DAYS         卡片或 PR 停留幾天以上算「沒動」，預設 2。
+//   STALE_DAYS         卡片停在 In progress、In review，或 PR 開啟幾天以上，就列進阻礙。預設 2。
 //   DAILY_DAYS         Sprint 第幾天貼 Daily，例如 2,4,6。留空就是每天。只限制排程，手動執行和本機預覽不受影響。
 //   DRY_RUN            true 時只預覽，不貼留言。
 //
@@ -474,7 +474,7 @@ export function buildReport({
       !is(byNumber.get(c.issue), IN_PROGRESS, IN_REVIEW, DONE),
   );
 
-  // PR 等太久：連結的卡已經列在阻礙的就不重複列
+  // PR 開啟太久：連結的卡已經列在阻礙的就不重複列
   const staleCards = new Set(stale.map((i) => i.number));
   const stalePRs = (ok ? activity.open : []).filter(
     (p) =>
@@ -620,10 +620,14 @@ export function buildReport({
     );
   }
 
+  // 卡片看的是停在同一個狀態幾天；PR 看的是開啟幾天，從建立時算起，當草稿的天數也算在內
+  const staleCardText = `停在 In progress 或 In review ${staleDays} 天以上的卡`;
+  const stalePRText = `已開啟 ${staleDays} 天以上的 PR`;
   L.push("", "### 阻礙");
   if (stale.length || stalePRs.length) {
     L.push(
-      `以下停在原地 ${staleDays} 天以上。In progress 的卡請負責人說明原因；In review 的卡和 PR 請審查者或 PO 處理：`,
+      `以下是${staleCardText}，以及${stalePRText}（草稿除外，天數從建立時算起）。` +
+        "In progress 的卡請負責人說明原因；In review 的卡和 PR 請審查者或 PO 處理：",
     );
     L.push(
       ...stale.map(
@@ -639,15 +643,15 @@ export function buildReport({
     );
   } else if (ok) {
     L.push(
-      `看板和 PR 都沒有停在原地 ${staleDays} 天以上的。其他阻礙請回覆補充。`,
+      `沒有${staleCardText}，也沒有${stalePRText}（草稿除外）。其他阻礙請回覆補充。`,
     );
   } else {
-    L.push(`看板沒有停在原地 ${staleDays} 天以上的卡。其他阻礙請回覆補充。`);
+    L.push(`沒有${staleCardText}。其他阻礙請回覆補充。`);
   }
   // PR 沒讀到時不能說「沒有」，請 SM 自己看
   if (!ok) {
     L.push(
-      "- ⚠️ PR 沒有讀到，無法確認有沒有停在原地的 PR，請 SM 到 PR 列表確認。",
+      `- ⚠️ PR 沒有讀到，無法確認有沒有${stalePRText}，請 SM 到 PR 列表確認。`,
     );
   }
 
