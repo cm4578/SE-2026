@@ -11,7 +11,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
 from .forms import PublishForm, normalize_isbn
-from .models import Book, Listing
+from .models import CONDITION_GRADES, PAYMENT, SHIPPING, Book, Listing
 
 logger = logging.getLogger(__name__)
 
@@ -166,17 +166,39 @@ def isbn_match(request):
     return JsonResponse({"title": title})
 
 
-@login_required
 @require_GET
 def listing_detail(request, pk):
     listing = get_object_or_404(
-        Listing.objects.select_related("book"), pk=pk, seller=request.user
+        Listing.objects.select_related("book__category", "seller"), pk=pk
     )
+    if listing.status != "上架中":
+        return render(request, "catalog/unavailable.html")
     # 回應遺失時，首次成功提示可能還在佇列，只顯示這筆刊登最近一次的結果。
     notice = None
-    for message in messages.get_messages(request):
-        if message.extra_tags == f"listing-{pk}":
-            notice = message
+    if request.user.pk == listing.seller_id:
+        for message in messages.get_messages(request):
+            if message.extra_tags == f"listing-{pk}":
+                notice = message
+            else:
+                messages.add_message(
+                    request,
+                    message.level,
+                    message.message,
+                    extra_tags=message.extra_tags,
+                )
     return render(
-        request, "catalog/published.html", {"listing": listing, "notice": notice}
+        request,
+        "catalog/listing_detail.html",
+        {
+            "listing": listing,
+            "notice": notice,
+            "photos": list(listing.photos.all()),
+            "description": CONDITION_GRADES[listing.condition][1],
+            "shipping": "、".join(
+                label for key, label in SHIPPING if key in listing.shipping
+            ),
+            "payment": "、".join(
+                label for key, label in PAYMENT if key in listing.payment
+            ),
+        },
     )
