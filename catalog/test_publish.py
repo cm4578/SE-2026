@@ -238,6 +238,12 @@ class PublishTests(TestCase):
                 self.assertContains(response, "第 2 張：" + message)
         self.assertFalse(Listing.objects.exists())
 
+    def test_notes_count_line_breaks_once(self):
+        # 瀏覽器顯示 200 字，送出時換行變成 CRLF，共 202 個字元。
+        notes = "\r\n".join(["字" * 66] * 3)
+        self.assertEqual(self.publish(notes=notes).status_code, 302)
+        self.assertEqual(Listing.objects.get().notes, notes.replace("\r\n", "\n"))
+
     def test_current_categories(self):
         self.assertEqual(
             list(Category.objects.order_by("pk").values_list("name", flat=True)),

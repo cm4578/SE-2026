@@ -246,6 +246,14 @@ class PhotosField(forms.Field):
         return images
 
 
+class NotesField(forms.CharField):
+    def to_python(self, value):
+        # 瀏覽器送出時把換行改成 CRLF，先換回 LF，字數才和 maxlength 一致。
+        if isinstance(value, str):
+            value = value.replace("\r\n", "\n").replace("\r", "\n")
+        return super().to_python(value)
+
+
 class OrderedChoicesField(forms.MultipleChoiceField):
     def clean(self, value):
         selected = super().clean(value)
@@ -287,7 +295,7 @@ class PublishForm(forms.Form):
     condition = forms.ChoiceField(
         label="書況", choices=CONDITIONS, widget=ConditionSelect
     )
-    notes = forms.CharField(
+    notes = NotesField(
         label="書況補充說明",
         max_length=200,
         required=False,
