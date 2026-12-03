@@ -1,0 +1,41 @@
+<div class="min-w-0">
+    <label for="{{ field.id_for_label }}"
+           class="mb-2 block font-medium text-heading {% if field.name == 'photos' %}text-xl{% endif %}">{{ field.label }} {% if field.field.required %}<span class="text-sm font-normal text-body-subtle">必填</span>{% endif %}</label>
+    {% if field.name == "condition" or field.name == "payment" or field.name == "shipping" %}
+        {% if field.name == "condition" %}<p>依最嚴重的瑕疵選一級</p>{% elif field.name == "payment" %}<p>勾選一種或兩種</p>{% else %}<p>至少勾選一種</p>{% endif %}
+        <div role="group"
+             aria-label="{{ field.label }}"
+             class="mt-2 {% if field.name == 'condition' %}space-y-2{% else %}grid grid-cols-2 gap-2{% endif %}">
+            {% for option in field %}
+                <label class="flex items-start gap-3 rounded-base border border-default px-4 py-3 has-checked:border-brand has-checked:bg-brand-softer has-checked:ring-1 has-checked:ring-brand">
+                    {{ option.tag }}
+                    <span>{% if field.name == "condition" %}<span aria-hidden="true" class="mr-2 inline-flex gap-1">{% for tick in '12345' %}<span class="h-2 w-3 {% if tick <= option.data.value %}bg-brand{% else %}bg-neutral-tertiary{% endif %}"></span>{% endfor %}</span>{% endif %}{{ option.choice_label }}
+                        {% if field.name == "condition" %}<span class="mt-1 block text-sm text-body-subtle">{{ option.data.description }}</span>{% endif %}</span>
+                </label>
+            {% endfor %}
+        </div>
+    {% elif field.name == "photos" %}
+        <label class="relative flex min-h-16 items-center gap-2 rounded-base border border-dashed border-default-medium px-4 text-fg-brand focus-within:ring-2 has-disabled:bg-neutral-tertiary">
+            <span id="photo-picker-label">選擇照片</span>
+            {{ field }}
+        </label>
+        <p id="photo-limit-message"
+           role="status"
+           class="text-sm text-body-subtle"></p>
+    {% else %}
+        {% if field.name == "price" %}<span>NT$</span>{% endif %}
+        {{ field }}
+    {% endif %}
+    <p id="{{ field.auto_id }}_error" class="mt-2 text-sm text-fg-danger">{{ field.errors|join:" " }}</p>
+    {% if field.help_text %}<p class="mt-2 text-sm text-body-subtle"
+                               id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+    {% if field.name == "isbn" %}
+        <p id="isbn-match"
+           role="status"
+           class="mt-2 rounded-base bg-neutral-tertiary text-heading empty:hidden p-4"></p>
+    {% endif %}
+    {% if field.name == "photos" or field.name == "cover" %}
+        <div id="{{ field.name }}-preview"
+             class="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-5"></div>
+    {% endif %}
+</div>

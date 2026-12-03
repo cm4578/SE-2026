@@ -614,11 +614,11 @@ class NavigationTests(TestCase):
         self.assertContains(response, 'title="小林的書櫃"')
         self.assertNotContains(response, f'href="{reverse("accounts:register")}"')
 
-    def test_links_to_unbuilt_pages_are_hidden(self):
-        """發布刊登的頁面還沒建立時，導覽列不顯示這個連結。"""
+    def test_verified_seller_can_open_publish_page(self):
+        """桌面與手機導覽都提供發布刊登入口。"""
         self.client.force_login(create_user(email_verified=True))
         response = self.client.get(self.url)
-        self.assertNotContains(response, "發布刊登</a>")
+        self.assertContains(response, reverse("catalog:listing_create"), count=2)
 
 
 @override_settings(ROOT_URLCONF="accounts.tests")

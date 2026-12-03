@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}發布刊登｜二手書交易平台{% endblock %}
+{% block content %}
+    <div class="mx-auto max-w-screen-sm lg:max-w-none">
+        <h1 class="text-2xl font-bold text-heading">發布刊登</h1>
+        {% for message in messages %}
+            {% if message.extra_tags == "expired-publish-form" %}
+                {% include "includes/alert.html" with message=message kind="error" extra_class="mt-6" %}
+            {% endif %}
+        {% endfor %}
+        <form id="publish"
+              method="post"
+              enctype="multipart/form-data"
+              data-match-url="{% url 'catalog:isbn_match' %}"
+              novalidate
+              class="mt-8 space-y-12">
+            {% csrf_token %}
+            {{ form.publish_id }}
+            <div id="summary"
+                 role="alert"
+                 tabindex="-1"
+                 {% if not form.errors %}hidden{% endif %}
+                 class="rounded-base bg-danger-soft p-4 text-fg-danger-strong">
+                {% if form.errors %}
+                    有 {{ form.errors|length }} 個地方需要修正：
+                    <ul>
+                        {% for field in form %}
+                            {% for error in field.errors %}
+                                <li>{{ field.label }}：{{ error }}</li>
+                            {% endfor %}
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+            </div>
+            <section>
+                <h2 class="mb-6 text-xl font-semibold">書籍資料</h2>
+                <div class="grid gap-x-8 gap-y-6 lg:grid-cols-2">
+                    {% include "catalog/publish_field.html" with field=form.title %}
+                    {% include "catalog/publish_field.html" with field=form.category %}
+                    {% include "catalog/publish_field.html" with field=form.author %}
+                    {% include "catalog/publish_field.html" with field=form.publisher %}
+                    {% include "catalog/publish_field.html" with field=form.edition %}
+                    {% include "catalog/publish_field.html" with field=form.isbn %}
+                    {% include "catalog/publish_field.html" with field=form.cover %}
+                </div>
+            </section>
+            <section>
+                <h2 class="mb-6 text-xl font-semibold">書況與售價</h2>
+                <div class="grid gap-8 lg:grid-cols-2">
+                    {% include "catalog/publish_field.html" with field=form.condition %}
+                    <div class="space-y-6">
+                        {% include "catalog/publish_field.html" with field=form.notes %}
+                        {% include "catalog/publish_field.html" with field=form.price %}
+                    </div>
+                </div>
+            </section>
+            <section>
+                {% include "catalog/publish_field.html" with field=form.photos %}
+            </section>
+            <section>
+                <h2 class="mb-6 text-xl font-semibold">交易方式</h2>
+                <div class="grid gap-8 lg:grid-cols-2">
+                    {% include "catalog/publish_field.html" with field=form.shipping %}
+                    {% include "catalog/publish_field.html" with field=form.payment %}
+                </div>
+            </section>
+            <button type="submit"
+                    class="h-11 w-full rounded-base bg-brand px-6 text-white hover:bg-brand-strong lg:w-auto">發布刊登</button>
+        </form>
+    </div>
+{% endblock %}
