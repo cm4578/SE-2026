@@ -336,7 +336,7 @@ class PublishTests(TestCase):
         self.assertTrue(listing.book.cover.name.endswith(".jpg"))
         self.assertNotIn("private", listing.book.cover.name)
 
-    def test_private_confirmation_and_csrf(self):
+    def test_public_confirmation_and_csrf(self):
         from django.test import Client
 
         protected = Client(enforce_csrf_checks=True)
@@ -348,7 +348,7 @@ class PublishTests(TestCase):
             "reader@example.test", email_verified=True
         )
         self.client.force_login(other)
-        self.assertEqual(self.client.get(response.url).status_code, 404)
+        self.assertContains(self.client.get(response.url), "書名")
 
     def test_isbn_hint_uses_existing_title(self):
         self.publish(isbn="080442957X")
@@ -357,6 +357,36 @@ class PublishTests(TestCase):
             self.client.get(url, {"isbn": "0-8044-2957-X"}).json()["title"], "書名"
         )
         self.assertIsNone(self.client.get(url, {"isbn": "invalid"}).json()["title"])
+
+    def test_other_sellers_detail_preserves_publish_and_retry_notices(self):
+        other = get_user_model().objects.create_user(
+            "other@example.test", email_verified=True
+        )
+        self.client.force_login(other)
+        other_url = self.publish().url
+        self.client.get(other_url)
+        self.client.force_login(self.user)
+        token = str(uuid4())
+        for notice in ("已發布刊登", "這份表單已經發布過"):
+            with self.subTest(notice=notice):
+                own_url = self.publish(publish_id=token).url
+                self.assertNotContains(self.client.get(other_url), notice)
+                self.assertContains(self.client.get(own_url), notice, count=1)
+                self.assertNotContains(self.client.get(own_url), notice)
+
+    def test_own_detail_preserves_other_listing_and_form_messages(self):
+        first = self.publish().url
+        second = self.publish().url
+        expired = self.client.post(self.url, {})
+        self.assertContains(self.client.get(second), "已發布刊登", count=1)
+        self.assertContains(self.client.get(first), "已發布刊登", count=1)
+        self.assertNotContains(self.client.get(first), "已發布刊登")
+        form = self.client.get(expired.url)
+        self.assertContains(form, "表單已失效")
+        (message,) = form.context["messages"]
+        self.assertEqual(message.level_tag, "error")
+        self.assertEqual(message.extra_tags, "expired-publish-form")
+        self.assertNotContains(self.client.get(expired.url), "表單已失效")
 
     def test_retry_returns_original_listing(self):
         token = str(uuid4())
@@ -393,7 +423,7 @@ class PublishTests(TestCase):
         self.client.force_login(other)
         second = self.publish(publish_id=token)
         self.assertNotEqual(first.url, second.url)
-        self.assertEqual(self.client.get(first.url).status_code, 404)
+        self.assertContains(self.client.get(first.url), "書名")
         self.assertEqual(self.publish(publish_id=token).url, second.url)
 
     def test_trade_choices_use_option_order_without_duplicates(self):

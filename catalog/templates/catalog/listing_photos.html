@@ -1,0 +1,47 @@
+<div data-gallery class="min-w-0">
+    {% if photos %}
+        <div class="relative">
+            <div data-track
+                 class="flex snap-x snap-mandatory overflow-x-auto rounded-xs border border-default bg-neutral-tertiary [scrollbar-width:none]">
+                {% for photo in photos %}
+                    <img class="aspect-[3/4] w-full shrink-0 snap-start object-contain"
+                         src="{{ photo.image.url }}"
+                         alt="實拍照第 {{ forloop.counter }} 張">
+                {% endfor %}
+            </div>
+            <button type="button"
+                    data-step="-1"
+                    aria-label="上一張"
+                    disabled
+                    class="absolute top-1/2 left-3 hidden size-11 -translate-y-1/2 items-center justify-center rounded-base border border-default bg-neutral-primary text-heading disabled:text-default lg:flex">
+                <svg class="size-6" aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                    <path d="m15 5-7 7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+            </button>
+            <button type="button"
+                    data-step="1"
+                    aria-label="下一張"
+                    {% if photos|length == 1 %}disabled{% endif %}
+                    class="absolute top-1/2 right-3 hidden size-11 -translate-y-1/2 items-center justify-center rounded-base border border-default bg-neutral-primary text-heading disabled:text-default lg:flex">
+                <svg class="size-6" aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                    <path d="m9 5 7 7-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+            </button>
+            <p class="absolute right-3 bottom-3 rounded-base border border-default bg-neutral-primary px-2 py-1 text-sm tabular-nums"
+               aria-live="polite"><span data-index>1</span> / {{ photos|length }}</p>
+        </div>
+        <div class="mt-2 grid grid-cols-5 gap-2 lg:mt-3">
+            {% for photo in photos %}
+                <button type="button"
+                        data-thumb
+                        aria-label="顯示第 {{ forloop.counter }} 張"
+                        aria-current="{% if forloop.first %}true{% else %}false{% endif %}"
+                        class="overflow-hidden rounded-xs border border-default bg-neutral-tertiary aria-[current=false]:hover:border-default-medium aria-current:border-brand aria-current:ring-1 aria-current:ring-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+                    <img class="aspect-[3/4] w-full object-contain"
+                         src="{{ photo.image.url }}"
+                         alt="">
+                </button>
+            {% endfor %}
+        </div>
+    {% endif %}
+</div>
