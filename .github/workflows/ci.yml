@@ -1,0 +1,31 @@
+name: 持續整合
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: 檢查、建置與測試
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: uv sync --locked
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: uv run manage.py check --fail-level WARNING
+      - run: uv run manage.py makemigrations --check --dry-run
+      - run: uv run manage.py test

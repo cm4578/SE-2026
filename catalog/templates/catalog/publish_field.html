@@ -1,0 +1,155 @@
+{% comment %}
+    發布刊登的一個欄位（設計稿 02 發布刊登）。field：表單欄位。
+    錯誤說明的 id 是「auto_id_error」，提示的 id 是「auto_id_helptext」；不換頁送出時，publish.js 依這兩個 id 顯示錯誤。
+{% endcomment %}
+{% if field.name == "condition" or field.name == "shipping" or field.name == "payment" %}
+    <fieldset id="{{ field.auto_id }}"
+              aria-describedby="{{ field.auto_id }}_helptext{% if field.errors %} {{ field.auto_id }}_error{% endif %}">
+        <legend class="mb-2 text-base font-medium text-heading">
+            {{ field.label }}{% if field.field.required %}<span class="ms-2 text-sm font-normal text-body-subtle">必填</span>{% endif %}
+        </legend>
+        <p id="{{ field.auto_id }}_helptext"
+           class="mb-3 text-sm text-pretty text-body-subtle">
+            {% if field.name == "condition" %}
+                依最嚴重的瑕疵選一級
+            {% elif field.name == "shipping" %}
+                至少勾選一種
+            {% else %}
+                勾選一種或兩種
+            {% endif %}
+        </p>
+        <div class="{% if field.name == 'condition' %}flex flex-col{% else %}grid grid-cols-2{% endif %} gap-3">
+            {% for option in field %}
+                {% if field.name == "condition" %}
+                    <label class="flex cursor-pointer items-start gap-3 rounded-base border {% if field.errors %}border-danger ring-1 ring-danger{% else %}border-default{% endif %} bg-neutral-primary p-4 transition-colors duration-150 motion-reduce:transition-none has-checked:border-brand has-checked:bg-brand-softer has-checked:ring-1 has-checked:ring-brand">
+                        <input type="radio"
+                               name="{{ field.html_name }}"
+                               value="{{ option.data.value }}"
+                               {% if option.data.selected %}checked{% endif %}
+                               class="mt-1 size-4 shrink-0 appearance-none rounded-full border border-default-medium bg-neutral-primary text-neutral-primary checked:border-brand focus:outline-none focus:ring-2 focus:ring-brand">
+                        <span class="flex flex-col gap-2">
+                            <span class="flex items-center gap-3">
+                                <span class="flex shrink-0 gap-1" aria-hidden="true">
+                                    {% for tick in "12345" %}
+                                        <span class="size-3 {% if tick <= option.data.value %}bg-brand{% else %}bg-neutral-quaternary{% endif %}"></span>
+                                    {% endfor %}
+                                </span>
+                                <span class="text-base font-medium text-heading">{{ option.choice_label }}</span>
+                            </span>
+                            <span class="text-sm text-pretty text-body-subtle">{{ option.data.description }}</span>
+                        </span>
+                    </label>
+                {% else %}
+                    <label for="{{ option.id_for_label }}"
+                           class="flex cursor-pointer items-center gap-3 rounded-base border {% if field.errors %}border-danger ring-1 ring-danger{% else %}border-default{% endif %} bg-neutral-primary p-4 transition-colors duration-150 motion-reduce:transition-none has-checked:border-brand has-checked:bg-brand-softer has-checked:ring-1 has-checked:ring-brand">
+                        <input id="{{ option.id_for_label }}"
+                               name="{{ field.html_name }}"
+                               type="checkbox"
+                               value="{{ option.data.value }}"
+                               {% if option.data.selected %}checked{% endif %}
+                               class="size-4 shrink-0 rounded-xs border border-default-medium bg-neutral-primary focus:ring-2 focus:ring-brand">
+                        <span class="text-base font-medium text-heading">{{ option.choice_label }}</span>
+                    </label>
+                {% endif %}
+            {% endfor %}
+        </div>
+        <p id="{{ field.auto_id }}_error"
+           class="mt-2 flex items-start gap-2 text-sm text-fg-danger"
+           {% if not field.errors %}hidden{% endif %}>
+            <svg class="mt-1 size-3.5 shrink-0"
+                 aria-hidden="true"
+                 xmlns="http://www.w3.org/2000/svg"
+                 width="24"
+                 height="24"
+                 fill="none"
+                 viewBox="0 0 24 24">
+                <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 13V8m0 8h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+            </svg>
+            <span class="text-pretty">
+                {% for error in field.errors %}<span class="block">{{ error }}</span>{% endfor %}
+            </span>
+        </p>
+    </fieldset>
+{% else %}
+    <div>
+        {% if field.name == "photos" %}
+            <label for="{{ field.auto_id }}"
+                   class="group flex w-full cursor-pointer items-center gap-3 rounded-base border border-dashed {% if field.errors %}border-danger ring-1 ring-danger{% else %}border-default-strong{% endif %} bg-neutral-primary px-4 py-6 hover:bg-neutral-tertiary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none has-disabled:cursor-not-allowed has-disabled:border-default has-disabled:bg-neutral-tertiary">
+                <svg class="size-6 shrink-0 text-body-subtle"
+                     aria-hidden="true"
+                     xmlns="http://www.w3.org/2000/svg"
+                     width="24"
+                     height="24"
+                     fill="none"
+                     viewBox="0 0 24 24">
+                    <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h3a3 3 0 0 0 0-6h-.025a5.56 5.56 0 0 0 .025-.5A5.5 5.5 0 0 0 7.207 9.021C7.137 9.017 7.071 9 7 9a4 4 0 1 0 0 8h2.167M12 19v-9m0 0-2 2m2-2 2 2" />
+                </svg>
+                <span id="photo-picker-label"
+                      class="text-base font-medium text-fg-brand group-has-disabled:font-normal group-has-disabled:text-body-subtle">選擇照片</span>
+                <input id="{{ field.auto_id }}" name="{{ field.html_name }}" type="file" multiple accept="{{ field.field.widget.attrs.accept }}" {% if field.errors %}aria-invalid="true"{% endif %} {% if field.errors or field.help_text %}aria-describedby="{% if field.errors %}{{ field.auto_id }}_error{% endif %}{% if field.help_text %}{% if field.errors %} {% endif %}{{ field.auto_id }}_helptext{% endif %}"{% endif %} class="sr-only">
+            </label>
+            <p id="photo-limit-message"
+               role="status"
+               class="mt-2 text-sm text-body-subtle"></p>
+        {% else %}
+            <label for="{{ field.auto_id }}"
+                   class="mb-2 block text-base font-medium text-heading">
+                {{ field.label }}{% if field.field.required %}<span class="ms-2 text-sm font-normal text-body-subtle">必填</span>{% endif %}
+            </label>
+            {% if field.widget_type == "select" %}
+                <select id="{{ field.auto_id }}" name="{{ field.html_name }}" {% if field.field.required %}required{% endif %} {% if field.errors %}aria-invalid="true"{% endif %} {% if field.errors or field.help_text %}aria-describedby="{% if field.errors %}{{ field.auto_id }}_error{% endif %}{% if field.help_text %}{% if field.errors %} {% endif %}{{ field.auto_id }}_helptext{% endif %}"{% endif %} class="block h-11 w-full rounded-base border bg-neutral-primary text-base text-body {% if field.errors %}border-danger{% else %}border-default-medium{% endif %} ps-3 pe-8 invalid:text-body-subtle {% if field.errors %}ring-1 ring-danger focus:border-danger focus:ring-danger{% else %}focus:border-brand focus:ring-1 focus:ring-brand{% endif %}">
+                    {% for option in field %}
+                        <option value="{{ option.data.value|stringformat:'s' }}"
+                                {% if option.data.selected %}selected{% endif %}
+                                {% if not option.data.value %}disabled{% endif %}>{{ option.choice_label }}</option>
+                    {% endfor %}
+                </select>
+            {% elif field.widget_type == "textarea" %}
+                <textarea id="{{ field.auto_id }}" name="{{ field.html_name }}" rows="{{ field.field.widget.attrs.rows }}" {% if field.field.max_length %}maxlength="{{ field.field.max_length }}"{% endif %} {% if field.errors %}aria-invalid="true"{% endif %} {% if field.errors or field.help_text %}aria-describedby="{% if field.errors %}{{ field.auto_id }}_error{% endif %}{% if field.help_text %}{% if field.errors %} {% endif %}{{ field.auto_id }}_helptext{% endif %}"{% endif %} class="block w-full rounded-base border bg-neutral-primary px-3 py-3 text-base text-body {% if field.errors %}border-danger ring-1 ring-danger focus:border-danger focus:ring-danger{% else %}border-default-medium focus:border-brand focus:ring-1 focus:ring-brand{% endif %}">
+{{ field.value|default_if_none:'' }}</textarea>
+            {% elif field.name == "cover" %}
+                <input id="{{ field.auto_id }}" name="{{ field.html_name }}" type="file" accept="{{ field.field.widget.attrs.accept }}" {% if field.errors %}aria-invalid="true"{% endif %} {% if field.errors or field.help_text %}aria-describedby="{% if field.errors %}{{ field.auto_id }}_error{% endif %}{% if field.help_text %}{% if field.errors %} {% endif %}{{ field.auto_id }}_helptext{% endif %}"{% endif %} class="block w-full cursor-pointer rounded-base border bg-neutral-primary text-base text-body {% if field.errors %}border-danger ring-1 ring-danger focus:border-danger focus:ring-danger{% else %}border-default-medium focus:border-brand focus:ring-1 focus:ring-brand{% endif %}">
+                {# 選了封面圖之後，publish.js 在這裡顯示預覽卡片，並把上面的選檔欄移進卡片的「更換」。 #}
+                <div id="cover-preview"></div>
+            {% elif field.name == "price" %}
+                <div class="relative">
+                    <span class="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3 text-base text-body-subtle"
+                          aria-hidden="true">NT$</span>
+                    <input id="{{ field.auto_id }}" name="{{ field.html_name }}" type="text" value="{{ field.value|default_if_none:'' }}" {% if field.field.widget.attrs.inputmode %}inputmode="{{ field.field.widget.attrs.inputmode }}"{% endif %} {% if field.field.required %}required{% endif %} {% if field.errors %}aria-invalid="true"{% endif %} {% if field.errors or field.help_text %}aria-describedby="{% if field.errors %}{{ field.auto_id }}_error{% endif %}{% if field.help_text %}{% if field.errors %} {% endif %}{{ field.auto_id }}_helptext{% endif %}"{% endif %} class="block h-11 w-full rounded-base border bg-neutral-primary text-base text-body {% if field.errors %}border-danger{% else %}border-default-medium{% endif %} ps-12 pe-3 {% if field.errors %}ring-1 ring-danger focus:border-danger focus:ring-danger{% else %}focus:border-brand focus:ring-1 focus:ring-brand{% endif %} tabular-nums">
+                </div>
+            {% else %}
+                <input id="{{ field.auto_id }}" name="{{ field.html_name }}" type="text" value="{{ field.value|default_if_none:'' }}" {% if field.field.max_length %}maxlength="{{ field.field.max_length }}"{% endif %} {% if field.field.required %}required{% endif %} {% if field.errors %}aria-invalid="true"{% endif %} {% if field.errors or field.help_text %}aria-describedby="{% if field.errors %}{{ field.auto_id }}_error{% endif %}{% if field.help_text %}{% if field.errors %} {% endif %}{{ field.auto_id }}_helptext{% endif %}"{% endif %} class="block h-11 w-full rounded-base border bg-neutral-primary text-base text-body {% if field.errors %}border-danger{% else %}border-default-medium{% endif %} px-3 {% if field.errors %}ring-1 ring-danger focus:border-danger focus:ring-danger{% else %}focus:border-brand focus:ring-1 focus:ring-brand{% endif %}">
+            {% endif %}
+        {% endif %}
+        <p id="{{ field.auto_id }}_error"
+           class="mt-2 flex items-start gap-2 text-sm text-fg-danger"
+           {% if not field.errors %}hidden{% endif %}>
+            <svg class="mt-1 size-3.5 shrink-0"
+                 aria-hidden="true"
+                 xmlns="http://www.w3.org/2000/svg"
+                 width="24"
+                 height="24"
+                 fill="none"
+                 viewBox="0 0 24 24">
+                <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 13V8m0 8h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+            </svg>
+            <span class="text-pretty">
+                {% for error in field.errors %}<span class="block">{{ error }}</span>{% endfor %}
+            </span>
+        </p>
+        {% if field.help_text %}
+            <p id="{{ field.auto_id }}_helptext"
+               class="mt-2 text-sm text-pretty text-body-subtle">{{ field.help_text }}</p>
+        {% endif %}
+        {% if field.name == "isbn" %}
+            {# ISBN 和平台上已有的書籍資料相同時，publish.js 在這裡顯示提示。 #}
+            <div id="isbn-match" role="status"></div>
+        {% elif field.name == "photos" %}
+            <ol id="photos-preview"
+                aria-label="已選的照片"
+                class="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-5"
+                hidden>
+            </ol>
+        {% endif %}
+    </div>
+{% endif %}

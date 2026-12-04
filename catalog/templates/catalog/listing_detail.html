@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% load static l10n %}
+{% block title %}{{ listing.book.title }}｜二手書交易平台{% endblock %}
+{% block main_class %}px-4 pt-4 pb-12 lg:py-12{% endblock %}
+{% block content %}
+    <div class="grid items-start gap-6 lg:grid-cols-[7fr_5fr] lg:gap-12">
+        {% include "catalog/listing_photos.html" %}
+        <div class="min-w-0 wrap-anywhere">
+            <h1 class="font-serif text-2xl font-semibold text-heading lg:text-4xl">{{ listing.book.title }}</h1>
+            <p class="mt-4 flex items-center gap-3 font-medium text-heading"><span aria-hidden="true" class="flex gap-1">{% for grade in "12345" %}<span class="size-3 {% if grade <= listing.condition %}bg-brand{% else %}bg-neutral-quaternary{% endif %}"></span>{% endfor %}</span>{{ listing.get_condition_display }}</p>
+            <p class="mt-2 text-sm text-body-subtle">{{ description }}</p>
+            {% if listing.notes %}
+                <div class="mt-4 rounded-base bg-neutral-tertiary p-4">
+                    <p class="text-sm font-medium text-heading">書況補充說明</p>
+                    <p class="mt-1 whitespace-pre-line">{{ listing.notes }}</p>
+                </div>
+            {% endif %}
+            <p class="mt-6 text-2xl font-medium text-heading tabular-nums"><span class="text-xl">NT$</span> {{ listing.price|unlocalize }}</p>
+            <div class="mt-6">
+                {% if not user.is_authenticated %}
+                    <a href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}"
+                       class="inline-flex h-11 w-full items-center justify-center rounded-base bg-brand px-4 font-medium text-white hover:bg-brand-strong lg:w-40">下單</a>
+                {% elif user.pk == listing.seller_id or not user.email_verified %}
+                    <button type="button"
+                            disabled
+                            aria-describedby="buy-note"
+                            class="h-11 w-full rounded-base bg-disabled px-4 font-medium text-fg-disabled lg:w-40">下單</button>
+                    <p id="buy-note"
+                       class="mt-2 text-sm text-body-subtle">{% if user.pk == listing.seller_id %}這是你的刊登{% else %}驗證 Email 後才能下單{% endif %}</p>
+                {% else %}
+                    <button type="button"
+                            class="inline-flex h-11 w-full items-center justify-center rounded-base bg-brand px-4 font-medium text-white hover:bg-brand-strong lg:w-40">下單</button>
+                {% endif %}
+            </div>
+            <section class="mt-8 border-t border-default pt-6">
+                <h2 class="font-bold text-heading">交易資訊</h2>
+                <dl class="mt-4 grid grid-cols-[96px_1fr] gap-x-4 gap-y-3">
+                    <dt class="text-body-subtle">賣家</dt>
+                    <dd>
+                        {{ listing.seller.nickname }}
+                    </dd>
+                    <dt class="text-body-subtle">物流方式</dt>
+                    <dd>
+                        {{ shipping }}
+                    </dd>
+                    <dt class="text-body-subtle">付款方式</dt>
+                    <dd>
+                        {{ payment }}
+                    </dd>
+                </dl>
+            </section>
+            <section class="mt-8 border-t border-default pt-6">
+                <h2 class="font-bold text-heading">書籍資料</h2>
+                <dl class="mt-4 grid grid-cols-[96px_1fr] gap-x-4 gap-y-3">
+                    <dt class="text-body-subtle">作者</dt>
+                    <dd>
+                        {{ listing.book.author|default:"未提供" }}
+                    </dd>
+                    <dt class="text-body-subtle">出版社</dt>
+                    <dd>
+                        {{ listing.book.publisher|default:"未提供" }}
+                    </dd>
+                    <dt class="text-body-subtle">版次</dt>
+                    <dd>
+                        {{ listing.book.edition|default:"未提供" }}
+                    </dd>
+                    <dt class="text-body-subtle">ISBN</dt>
+                    <dd>
+                        {{ listing.book.isbn|default:"未提供" }}
+                    </dd>
+                    <dt class="text-body-subtle">分類</dt>
+                    <dd>
+                        {{ listing.book.category }}
+                    </dd>
+                    {% if listing.book.cover %}
+                        <dt class="text-body-subtle">封面</dt>
+                        <dd>
+                            <img src="{{ listing.book.cover.url }}"
+                                 alt="封面圖"
+                                 class="h-24 w-18 rounded-xs border border-default object-contain">
+                        </dd>
+                    {% endif %}
+                </dl>
+            </section>
+        </div>
+    </div>
+    {% if notice.level == DEFAULT_MESSAGE_LEVELS.INFO %}
+        {% include "includes/alert.html" with message=notice extra_class="mt-6" %}
+        <a class="mt-4 inline-block font-medium text-fg-brand underline"
+           href="{% url 'catalog:listing_create' %}">發布另一本</a>
+    {% elif notice %}
+        <div data-toast
+             class="fixed inset-x-4 bottom-4 z-50 flex items-center gap-3 rounded-base border border-default bg-neutral-primary p-4 shadow-lg lg:inset-x-auto lg:bottom-6 lg:start-6 lg:w-80"
+             role="status">
+            <span class="inline-flex size-8 shrink-0 items-center justify-center rounded-base bg-success-soft text-fg-success">
+                <svg class="size-5"
+                     aria-hidden="true"
+                     xmlns="http://www.w3.org/2000/svg"
+                     width="24"
+                     height="24"
+                     fill="none"
+                     viewBox="0 0 24 24">
+                    <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.5 11.5 11 14l4-4m6 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                </svg>
+            </span>
+            <p class="text-base font-medium text-heading">{{ notice }}</p>
+            <button type="button"
+                    class="ms-auto inline-flex size-8 shrink-0 items-center justify-center rounded-base text-body hover:bg-neutral-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                    aria-label="關閉提示">
+                <svg class="size-4"
+                     aria-hidden="true"
+                     xmlns="http://www.w3.org/2000/svg"
+                     width="24"
+                     height="24"
+                     fill="none"
+                     viewBox="0 0 24 24">
+                    <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18 17.94 6M18 18 6.06 6" />
+                </svg>
+            </button>
+        </div>
+    {% endif %}
+{% endblock %}
+{% block scripts %}
+    <script src="{% static 'catalog/listing_photos.js' %}" defer></script>
+    <script src="{% static 'catalog/publish.js' %}" defer></script>
+{% endblock %}

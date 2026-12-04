@@ -1,0 +1,8 @@
+{% autoescape off %}你好：
+
+請開啟下面的連結，完成二手書交易平台的 Email 驗證。
+
+{{ verify_url }}
+
+連結 24 小時內有效，只能使用一次。
+{% endautoescape %}

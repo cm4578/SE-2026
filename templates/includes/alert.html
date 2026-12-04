@@ -1,0 +1,41 @@
+{% comment %}
+    頁面上需要讀完的訊息（設計稿 00 訊息）。
+    kind：success（成功）、danger 或 error（錯誤），其他值都當成資訊；message：訊息文字；extra_class：外距等額外的 class。
+{% endcomment %}
+<div class="flex items-start gap-3 rounded-base p-4 {% if kind == 'success' %}bg-success-soft text-fg-success-strong{% elif kind == 'danger' or kind == 'error' %}bg-danger-soft text-fg-danger-strong{% else %}bg-neutral-tertiary text-heading{% endif %} {{ extra_class }}"
+     role="{% if kind == 'danger' or kind == 'error' %}alert{% else %}status{% endif %}">
+    {% if kind == "success" %}
+        <svg class="mt-1 size-4 shrink-0"
+             aria-hidden="true"
+             xmlns="http://www.w3.org/2000/svg"
+             width="24"
+             height="24"
+             fill="none"
+             viewBox="0 0 24 24">
+            <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.5 11.5 11 14l4-4m6 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+        </svg>
+    {% elif kind == "danger" or kind == "error" %}
+        <svg class="mt-1 size-4 shrink-0"
+             aria-hidden="true"
+             xmlns="http://www.w3.org/2000/svg"
+             width="24"
+             height="24"
+             fill="none"
+             viewBox="0 0 24 24">
+            <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 13V8m0 8h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+        </svg>
+    {% else %}
+        <svg class="mt-1 size-4 shrink-0"
+             aria-hidden="true"
+             xmlns="http://www.w3.org/2000/svg"
+             width="24"
+             height="24"
+             fill="none"
+             viewBox="0 0 24 24">
+            <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 11h2v5m-2 0h4m-2.592-8.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+        </svg>
+    {% endif %}
+    <div class="min-w-0 flex-1 text-base text-pretty">
+        <p>{{ message }}</p>
+    </div>
+</div>
