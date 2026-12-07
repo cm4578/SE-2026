@@ -90,7 +90,7 @@ def publish_redirect(url, json_response, *, published):
 @login_required
 @require_http_methods(["GET", "POST"])
 def listing_create(request):
-    if not request.user.email_verified:
+    if not request.user.can_sell():
         return render(request, "catalog/unverified.html")
     form = (
         PublishForm(request.POST, request.FILES)
@@ -147,7 +147,7 @@ def listing_create(request):
 @login_required
 @require_GET
 def isbn_match(request):
-    if not request.user.email_verified:
+    if not request.user.can_sell():
         return JsonResponse({"match": False}, status=403)
     try:
         isbn = normalize_isbn(request.GET.get("isbn"))

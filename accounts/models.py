@@ -78,6 +78,15 @@ class User(AbstractUser):
     def __str__(self) -> str:
         return self.email
 
+    def can_sell(self) -> bool:
+        """回傳這個帳號現在能不能發布新刊登。
+
+        其他模組要判斷賣家資格時呼叫這個方法，不要直接讀帳號的欄位。
+        條件變多時只改這裡，例如之後的停權（#29）與刪除申請（#14）。
+        目前的條件只有 Email 已驗證。
+        """
+        return self.email_verified
+
 
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
