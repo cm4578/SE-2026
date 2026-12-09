@@ -1,5 +1,8 @@
+from math import ceil
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import (
@@ -20,6 +23,8 @@ from .services import (
     place_order,
     ship_order,
 )
+
+MY_ORDERS_PAGE_SIZE = 10
 
 
 def order_notice_tag(order_pk: int) -> str:
@@ -103,6 +108,47 @@ def order_detail(request, pk):
             "photo": order.listing.photos.first(),
             "shipment": getattr(order, "shipment", None),
             "notice": pop_notice(request, order_notice_tag(order.pk)),
+            "nav_current": "orders",
+        },
+    )
+
+
+def requested_page(value) -> int:
+    try:
+        return max(int(value), 1)
+    except (TypeError, ValueError):
+        return 1
+
+
+@login_required
+@require_GET
+def order_list(request):
+    # 篩選與「看更多訂單」的做法同首頁：第 N 頁顯示前 10×N 筆（Q95）。
+    status = request.GET.get("status")
+    if status not in Order.Status.values:
+        status = ""
+    orders = Order.objects.filter(
+        Q(buyer=request.user) | Q(listing__seller=request.user)
+    )
+    if status:
+        orders = orders.filter(status=status)
+    total = orders.count()
+    last_page = max(ceil(total / MY_ORDERS_PAGE_SIZE), 1)
+    page = min(requested_page(request.GET.get("page")), last_page)
+    shown = page * MY_ORDERS_PAGE_SIZE
+    return render(
+        request,
+        "orders/list.html",
+        {
+            "orders": list(
+                orders.select_related("listing__book")
+                .prefetch_related("listing__photos")
+                .order_by("-placed_at", "-pk")[:shown]
+            ),
+            "status": status,
+            "statuses": Order.Status.values,
+            "next_page": page + 1 if shown < total else None,
+            "nav_current": "orders",
         },
     )
 
