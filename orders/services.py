@@ -60,6 +60,7 @@ def ship_order(order: Order, seller) -> Shipment:
         # 模擬物流的單號：SIM、出貨日期，再接訂單編號，所以不會重複。
         return Shipment.objects.create(
             order=order,
+            shipping=order.shipping,
             tracking_number=f"SIM{timezone.localtime(now):%Y%m%d}{order.pk:03d}",
             shipped_at=now,
         )

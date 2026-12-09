@@ -64,7 +64,7 @@ class Shipment(models.Model):
     order = models.OneToOneField(
         Order, related_name="shipment", on_delete=models.PROTECT
     )
-    # 物流方式沿用 order.shipping，不另存一份。
+    shipping = models.CharField("物流方式", max_length=8, choices=SHIPPING)
     tracking_number = models.CharField("託運單號", max_length=20, unique=True)
     status = models.CharField(
         "物流狀態", max_length=3, choices=Status.choices, default=Status.SHIPPED
