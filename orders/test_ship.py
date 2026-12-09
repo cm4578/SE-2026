@@ -46,6 +46,7 @@ class ShipOrderTests(ShipTestData):
             shipment.tracking_number, f"SIM{shipped_on}{self.order.pk:03d}"
         )
         self.assertEqual(self.order.shipping, "delivery")
+        self.assertEqual(shipment.shipping, "delivery")
 
     def test_cannot_ship_twice(self):
         ship_order(self.order, self.seller)
