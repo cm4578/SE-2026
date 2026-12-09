@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% load static l10n %}
+{% block title %}下單｜二手書交易平台{% endblock %}
+{% block content %}
+    <h1 class="text-2xl font-bold text-heading">下單</h1>
+    {# 錯誤摘要（Sprint 5 設計稿 08 下單錯誤狀態），做法同發布刊登。 #}
+    {% if form.errors %}
+        <div id="summary"
+             role="alert"
+             tabindex="-1"
+             class="mt-6 flex items-start gap-3 rounded-base bg-danger-soft p-4 text-fg-danger-strong">
+            <svg class="mt-1 size-4 shrink-0"
+                 aria-hidden="true"
+                 xmlns="http://www.w3.org/2000/svg"
+                 width="24"
+                 height="24"
+                 fill="none"
+                 viewBox="0 0 24 24">
+                <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 13V8m0 8h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+            </svg>
+            <div class="min-w-0 flex-1 text-base text-pretty">
+                <p class="font-medium">有 {{ form.errors|length }} 個地方需要修正：</p>
+                <ul class="mt-2 list-disc space-y-1 ps-4">
+                    {% for field in form %}
+                        {% for error in field.errors %}
+                            <li>
+                                <a href="#{{ field.auto_id }}"
+                                   class="rounded-xs underline underline-offset-4 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">{{ error }}</a>
+                            </li>
+                        {% endfor %}
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    {% endif %}
+    <div class="mt-6 grid items-start gap-8 lg:mt-8 lg:grid-cols-[1fr_320px] lg:gap-12">
+        <section class="rounded-base border border-default p-4 lg:order-last lg:p-6"
+                 aria-label="訂單內容">
+            <h2 class="mb-4 hidden text-base font-bold text-heading lg:block">訂單內容</h2>
+            {% include "orders/book.html" with party="賣家" name=listing.seller.nickname mobile_price=True %}
+            <div class="mt-6 hidden items-baseline justify-between border-t border-default pt-4 lg:flex">
+                <span class="text-base text-body">售價</span>
+                <span class="text-lg font-medium text-heading tabular-nums"><span class="text-base">NT$</span> {{ listing.price|unlocalize }}</span>
+            </div>
+        </section>
+        <form method="post" novalidate data-checkout>
+            {% csrf_token %}
+            <div class="flex flex-col gap-12">
+                {% include "orders/choice_field.html" with field=form.shipping %}
+                <section aria-labelledby="receiver-title">
+                    <h2 id="receiver-title" class="text-xl font-bold text-heading">收件資訊</h2>
+                    <p class="mt-2 text-sm text-pretty text-body-subtle">在個人檔案存好收件資訊，下次下單會自動帶入。</p>
+                    <div class="mt-6 grid grid-cols-1 items-start gap-x-8 gap-y-6 lg:grid-cols-2">
+                        {% include "includes/form_field.html" with field=form.recipient_name type="text" autocomplete="name" maxlength=50 %}
+                        {% include "includes/form_field.html" with field=form.phone type="tel" autocomplete="tel" inputmode="numeric" maxlength=12 hint="09 開頭，共 10 碼" %}
+                        <div data-shipping-field="pickup"
+                             {% if form.shipping.value != "pickup" %}hidden{% endif %}>
+                            {% include "includes/form_field.html" with field=form.pickup_store type="text" autocomplete="off" maxlength=50 hint="超商的門市名稱" required=True %}
+                        </div>
+                        <div data-shipping-field="delivery"
+                             {% if form.shipping.value != "delivery" %}hidden{% endif %}>
+                            {% include "includes/form_field.html" with field=form.address type="text" autocomplete="street-address" maxlength=200 hint="請填完整的收件地址" required=True %}
+                        </div>
+                    </div>
+                </section>
+                {% include "orders/choice_field.html" with field=form.payment %}
+            </div>
+            <button type="submit"
+                    class="mt-12 inline-flex h-11 w-full items-center justify-center whitespace-nowrap rounded-base border border-transparent bg-brand px-4 text-base font-medium text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none lg:w-40">
+                確認下單
+            </button>
+        </form>
+    </div>
+{% endblock %}
+{% block scripts %}
+    <script src="{% static 'orders/checkout.js' %}" defer></script>
+{% endblock %}

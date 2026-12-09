@@ -20,7 +20,7 @@
                 {% if not user.is_authenticated %}
                     <a href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}"
                        class="inline-flex h-11 w-full items-center justify-center rounded-base bg-brand px-4 font-medium text-white hover:bg-brand-strong lg:w-40">下單</a>
-                {% elif user.pk == listing.seller_id or not user.email_verified %}
+                {% elif user.pk == listing.seller_id or not user.can_buy %}
                     <button type="button"
                             disabled
                             aria-describedby="buy-note"
@@ -28,8 +28,8 @@
                     <p id="buy-note"
                        class="mt-2 text-sm text-body-subtle">{% if user.pk == listing.seller_id %}這是你的刊登{% else %}驗證 Email 後才能下單{% endif %}</p>
                 {% else %}
-                    <button type="button"
-                            class="inline-flex h-11 w-full items-center justify-center rounded-base bg-brand px-4 font-medium text-white hover:bg-brand-strong lg:w-40">下單</button>
+                    <a href="{% url 'orders:create' listing.pk %}"
+                       class="inline-flex h-11 w-full items-center justify-center rounded-base bg-brand px-4 font-medium text-white hover:bg-brand-strong lg:w-40">下單</a>
                 {% endif %}
             </div>
             <section class="mt-8 border-t border-default pt-6">
@@ -89,35 +89,7 @@
         <a class="mt-4 inline-block font-medium text-fg-brand underline"
            href="{% url 'catalog:listing_create' %}">發布另一本</a>
     {% elif notice %}
-        <div data-toast
-             class="fixed inset-x-4 bottom-4 z-50 flex items-center gap-3 rounded-base border border-default bg-neutral-primary p-4 shadow-lg lg:inset-x-auto lg:bottom-6 lg:start-6 lg:w-80"
-             role="status">
-            <span class="inline-flex size-8 shrink-0 items-center justify-center rounded-base bg-success-soft text-fg-success">
-                <svg class="size-5"
-                     aria-hidden="true"
-                     xmlns="http://www.w3.org/2000/svg"
-                     width="24"
-                     height="24"
-                     fill="none"
-                     viewBox="0 0 24 24">
-                    <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.5 11.5 11 14l4-4m6 2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-                </svg>
-            </span>
-            <p class="text-base font-medium text-heading">{{ notice }}</p>
-            <button type="button"
-                    class="ms-auto inline-flex size-8 shrink-0 items-center justify-center rounded-base text-body hover:bg-neutral-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-                    aria-label="關閉提示">
-                <svg class="size-4"
-                     aria-hidden="true"
-                     xmlns="http://www.w3.org/2000/svg"
-                     width="24"
-                     height="24"
-                     fill="none"
-                     viewBox="0 0 24 24">
-                    <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18 17.94 6M18 18 6.06 6" />
-                </svg>
-            </button>
-        </div>
+        {% include "includes/toast.html" with message=notice %}
     {% endif %}
 {% endblock %}
 {% block scripts %}
