@@ -19,7 +19,7 @@ npm run dev
 - `migrate` 會在專案根目錄產生本機資料庫 `db.sqlite3`，這個檔案不進 repo。
 - `npm ci` 依 `package-lock.json` 安裝前端套件。`npm run dev` 會先複製 Flowbite 與字型檔，再啟動 Django 開發伺服器與 Tailwind 樣式監看。Tailwind 啟動時會建置 CSS，之後在檔案變更時重新建置。
 - `npm run build` 可單獨建置靜態檔案，產生的 CSS、字型檔與 Flowbite JavaScript 由 Django 提供。
-- `uv run manage.py createsuperuser` 可用 Email 建立 Django 管理員帳號。
+- 管理員帳號由團隊在部署時建立：執行 `uv run manage.py createsuperuser`，依提示輸入 Email 與密碼，再到 http://127.0.0.1:8000/admin/ 登入後台。平台只有一種管理員角色，對應 Django 的超級使用者；一般註冊建立的是一般使用者帳號，只勾 `is_staff` 的帳號也不能進後台。
 - 註冊後的 Email 驗證信不會真的寄出，會印在執行 `npm run dev` 的終端機。把信裡的連結貼到瀏覽器開啟，就能完成驗證。
 - 若曾在這次變更前執行 `migrate`，請先備份並移走既有的 `db.sqlite3`，再執行 `migrate` 建立含自訂使用者模型的本機資料庫。
 - `SECRET_KEY` 優先讀取環境變數 `DJANGO_SECRET_KEY`，沒有設定時使用開發用金鑰，只能在本機開發使用。
