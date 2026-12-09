@@ -1,14 +1,19 @@
 {% comment %}
     下單與訂單詳情的書籍：第 1 張實拍照、書名、書況與對方的暱稱（Sprint 5 設計稿 08、10）。
-    listing：刊登；photo：第 1 張實拍照；party：「賣家」或「買家」；name：對方的暱稱；mobile_price：手機版在暱稱下方顯示售價（下單頁）。
+    listing：刊登；photo：第 1 張實拍照；party：「賣家」或「買家」；name：對方的暱稱；mobile_price：手機版在暱稱下方顯示售價（下單頁）；url：書名連到的網址，有給時手機版照片和書名都和桌面一樣大（訂單詳情）。
 {% endcomment %}
 {% load l10n %}
 <div class="flex gap-4">
-    <div class="aspect-[3/4] w-16 shrink-0 overflow-hidden rounded-xs border border-default bg-neutral-tertiary lg:w-20">
+    <div class="aspect-[3/4] {% if url %}w-20{% else %}w-16{% endif %} shrink-0 overflow-hidden rounded-xs border border-default bg-neutral-tertiary {% if not url %}lg:w-20{% endif %}">
         {% if photo %}<img src="{{ photo.image.url }}" alt="" class="size-full object-cover">{% endif %}
     </div>
     <div class="min-w-0 wrap-anywhere">
-        <p class="font-serif text-base font-semibold text-heading lg:text-lg">{{ listing.book.title }}</p>
+        {% if url %}
+            <a href="{{ url }}"
+               class="font-serif text-lg font-semibold text-heading underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">{{ listing.book.title }}</a>
+        {% else %}
+            <p class="font-serif text-base font-semibold text-heading lg:text-lg">{{ listing.book.title }}</p>
+        {% endif %}
         <p class="mt-2 flex items-center gap-2 text-sm text-body">
             <span class="flex shrink-0 gap-1" aria-hidden="true">
                 {% for grade in "12345" %}

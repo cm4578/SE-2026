@@ -36,11 +36,12 @@
         <div>
             <section aria-labelledby="book-title">
                 <h2 id="book-title" class="text-base font-bold text-heading">書籍</h2>
+                {% url 'catalog:listing_detail' order.listing.pk as listing_url %}
                 <div class="mt-4">
                     {% if is_buyer %}
-                        {% include "orders/book.html" with listing=order.listing party="賣家" name=order.listing.seller.nickname %}
+                        {% include "orders/book.html" with listing=order.listing party="賣家" name=order.listing.seller.nickname url=listing_url %}
                     {% else %}
-                        {% include "orders/book.html" with listing=order.listing party="買家" name=order.buyer.nickname %}
+                        {% include "orders/book.html" with listing=order.listing party="買家" name=order.buyer.nickname url=listing_url %}
                     {% endif %}
                 </div>
             </section>

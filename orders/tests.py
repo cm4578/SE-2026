@@ -2,15 +2,16 @@ import re
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from catalog.models import Book, Category, Listing
+from catalog.models import SHIPPING, Book, Category, Listing
 
 from .forms import OrderForm
-from .models import Order
+from .models import Order, Shipment
 from .services import ListingUnavailable, OrderRejected, place_order
 
 User = get_user_model()
@@ -245,6 +246,17 @@ class CheckoutViewTests(OrderTestData):
             self.assertContains(response, text)
         self.assertContains(response, 'maxlength="12"')
 
+    def test_checkout_book_title_is_plain_text(self):
+        """設計稿 08：下單頁的書名不是連結，手機版照片較窄。"""
+        self.client.force_login(self.buyer)
+        response = self.client.get(self.url)
+        self.assertInHTML(
+            '<p class="font-serif text-base font-semibold text-heading lg:text-lg">'
+            "資料結構導論</p>",
+            response.content.decode(),
+        )
+        self.assertContains(response, "aspect-[3/4] w-16 shrink-0")
+
     def test_valid_order_goes_to_order_detail_with_notice(self):
         """Q93：下單成功後導向這筆訂單的詳情頁，並顯示「已下單」。"""
         self.client.force_login(self.buyer)
@@ -326,6 +338,23 @@ class OrderDetailViewTests(OrderTestData):
         self.assertContains(response, "買家：阿哲")
         self.assertContains(response, "王小哲")
 
+    def test_book_title_links_to_listing(self):
+        """設計稿 10：買賣雙方的書名都連到刊登詳細頁，手機版照片和桌面一樣寬。"""
+        listing_url = reverse("catalog:listing_detail", args=[self.listing.pk])
+        link = (
+            f'<a href="{listing_url}" class="font-serif text-lg font-semibold '
+            "text-heading underline-offset-4 hover:underline "
+            "focus-visible:outline-2 focus-visible:outline-offset-2 "
+            'focus-visible:outline-brand">資料結構導論</a>'
+        )
+        for user in (self.buyer, self.seller):
+            with self.subTest(user=user.email):
+                self.client.force_login(user)
+                response = self.client.get(self.url)
+                self.assertInHTML(link, response.content.decode())
+                self.assertContains(response, "aspect-[3/4] w-20 shrink-0")
+                self.assertNotContains(response, "w-16")
+
     def test_other_users_cannot_see_order(self):
         self.client.force_login(create_user("other@example.test"))
         self.assertEqual(self.client.get(self.url).status_code, 404)
@@ -352,3 +381,22 @@ class ListingDetailOrderLinkTests(OrderTestData):
         self.assertRegex(
             response.content.decode(), rf'<a href="{checkout}"[^>]*>下單</a>'
         )
+
+
+class ShipmentModelTests(OrderTestData):
+    def test_shipment_keeps_its_own_shipping_method(self):
+        """規格書核心資料：物流要存物流方式，選項和訂單一致。"""
+        order = place_order(self.listing, self.buyer, self.order_data(DELIVERY))
+        shipment = Shipment(
+            order=order,
+            shipping="delivery",
+            tracking_number="SIM20261210001",
+            shipped_at=timezone.now(),
+        )
+        shipment.full_clean()
+        self.assertEqual(shipment.get_shipping_display(), "宅配")
+        self.assertEqual(Shipment._meta.get_field("shipping").choices, SHIPPING)
+
+        shipment.shipping = "airmail"
+        with self.assertRaises(ValidationError):
+            shipment.full_clean()
