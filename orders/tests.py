@@ -8,6 +8,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from accounts.models import RecipientInfo
 from catalog.models import SHIPPING, Book, Category, Listing
 
 from .forms import OrderForm
@@ -305,6 +306,83 @@ class CheckoutViewTests(OrderTestData):
         self.client.force_login(self.buyer)
         response = self.client.get(self.url)
         self.assertTemplateUsed(response, "catalog/unavailable.html")
+
+
+class CheckoutPrefillTests(OrderTestData):
+    """#21 驗收條件 2：帶入個人檔案的收件資訊（Q15、F1）。"""
+
+    PREFILLED = "已帶入個人檔案的收件資訊。這裡的修改只用在這筆訂單，不會改到個人檔案。"
+    BLANK = "在個人檔案存好收件資訊，下次下單會自動帶入。"
+    SAVED = {
+        "recipient_name": "王小哲",
+        "phone": "0912345678",
+        "pickup_store": "台科大門市",
+        "address": "台北市大安區範例路 12 號 3 樓",
+    }
+
+    def setUp(self):
+        self.url = reverse("orders:create", args=[self.listing.pk])
+        self.client.force_login(self.buyer)
+
+    def test_saved_recipient_info_is_filled_in(self):
+        RecipientInfo.objects.create(user=self.buyer, **self.SAVED)
+
+        response = self.client.get(self.url)
+
+        html = response.content.decode()
+        self.assertContains(response, self.PREFILLED)
+        self.assertNotContains(response, self.BLANK)
+        for name, value in self.SAVED.items():
+            with self.subTest(name=name):
+                self.assertRegex(html, rf'name="{name}" value="{re.escape(value)}"')
+
+    def test_only_saved_fields_are_filled_in(self):
+        RecipientInfo.objects.create(user=self.buyer, phone="0912345678")
+
+        response = self.client.get(self.url)
+
+        html = response.content.decode()
+        self.assertContains(response, self.PREFILLED)
+        self.assertRegex(html, r'name="phone" value="0912345678"')
+        self.assertRegex(html, r'name="recipient_name" value=""')
+
+    def test_nothing_saved_shows_hint_to_profile(self):
+        for saved in (None, {"recipient_name": "", "phone": ""}):
+            with self.subTest(saved=saved):
+                RecipientInfo.objects.filter(user=self.buyer).delete()
+                if saved is not None:
+                    RecipientInfo.objects.create(user=self.buyer, **saved)
+
+                response = self.client.get(self.url)
+
+                self.assertContains(response, self.BLANK)
+                self.assertNotContains(response, self.PREFILLED)
+
+    def test_other_users_info_is_not_filled_in(self):
+        RecipientInfo.objects.create(user=self.seller, **self.SAVED)
+
+        response = self.client.get(self.url)
+
+        self.assertContains(response, self.BLANK)
+        self.assertNotContains(response, "王小哲")
+
+    def test_changes_at_checkout_do_not_change_profile(self):
+        RecipientInfo.objects.create(user=self.buyer, **self.SAVED)
+
+        self.client.post(self.url, {**PICKUP, "recipient_name": "這次的收件人"})
+
+        order = Order.objects.get()
+        self.assertEqual(order.recipient_name, "這次的收件人")
+        info = RecipientInfo.objects.get(user=self.buyer)
+        self.assertEqual(info.recipient_name, "王小哲")
+
+    def test_profile_changes_after_order_do_not_change_order(self):
+        RecipientInfo.objects.create(user=self.buyer, **self.SAVED)
+        self.client.post(self.url, {**DELIVERY, "address": "下單時的地址"})
+
+        RecipientInfo.objects.filter(user=self.buyer).update(address="新地址")
+
+        self.assertEqual(Order.objects.get().address, "下單時的地址")
 
 
 class OrderDetailViewTests(OrderTestData):

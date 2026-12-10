@@ -2,10 +2,22 @@ from django import forms
 from django.contrib.auth import authenticate, password_validation
 from django.contrib.auth.forms import BaseUserCreationForm, UserChangeForm
 from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
 from django.db import IntegrityError, transaction
 from django.views.decorators.debug import sensitive_variables
 
-from .models import User
+from .models import RecipientInfo, User
+
+PHONE_ERROR = "手機號碼要是 09 開頭的 10 碼數字"
+
+
+def nickname_field() -> forms.CharField:
+    # 暱稱去除頭尾空白後須為 1–20 個字元，可以重複（PO 決定 Q55）。
+    return forms.CharField(
+        label="暱稱",
+        max_length=User._meta.get_field("nickname").max_length,
+        error_messages={"required": "請填寫暱稱"},
+    )
 
 
 class UserAdminCreationForm(BaseUserCreationForm):
@@ -52,12 +64,7 @@ class RegistrationForm(forms.Form):
         strip=False,
         error_messages={"required": "請填寫確認密碼"},
     )
-    # 暱稱去除頭尾空白後須為 1–20 個字元，可以重複（PO 決定 Q55）。
-    nickname = forms.CharField(
-        label="暱稱",
-        max_length=User._meta.get_field("nickname").max_length,
-        error_messages={"required": "請填寫暱稱"},
-    )
+    nickname = nickname_field()
 
     def __init__(self, *args, **kwargs):
         # 欄位 id 和設計稿一致，例如 email、password、nickname。
@@ -152,3 +159,47 @@ class LoginForm(forms.Form):
 
     def get_user(self) -> User | None:
         return self.user_cache
+
+
+class ProfileForm(forms.Form):
+    """個人檔案（Sprint 5 設計稿 11）：暱稱和選填的收件資訊（#13）。"""
+
+    RECIPIENT_FIELDS = ("recipient_name", "phone", "pickup_store", "address")
+
+    nickname = nickname_field()
+    # 收件資訊都選填，姓名、門市、地址去除頭尾空白後為空視為未填（Q55）。
+    recipient_name = forms.CharField(label="收件人姓名", max_length=50, required=False)
+    # 含連字號或空白時不自動去掉，視為格式不符（Q94），所以不 strip。
+    phone = forms.CharField(
+        label="手機號碼",
+        strip=False,
+        required=False,
+        validators=[RegexValidator(r"\A09\d{8}\Z", PHONE_ERROR)],
+    )
+    pickup_store = forms.CharField(label="取貨門市", max_length=50, required=False)
+    address = forms.CharField(label="收件地址", max_length=200, required=False)
+
+    def __init__(self, *args, user: User, **kwargs):
+        self.user = user
+        info = RecipientInfo.objects.filter(user=user).first()
+        kwargs.setdefault(
+            "initial",
+            {
+                "nickname": user.nickname,
+                **{name: getattr(info, name, "") for name in self.RECIPIENT_FIELDS},
+            },
+        )
+        kwargs.setdefault("auto_id", "%s")
+        super().__init__(*args, **kwargs)
+
+    def save(self) -> None:
+        with transaction.atomic():
+            User.objects.filter(pk=self.user.pk).update(
+                nickname=self.cleaned_data["nickname"]
+            )
+            RecipientInfo.objects.update_or_create(
+                user=self.user,
+                defaults={
+                    name: self.cleaned_data[name] for name in self.RECIPIENT_FIELDS
+                },
+            )

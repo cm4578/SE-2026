@@ -94,5 +94,7 @@
 {% endblock %}
 {% block scripts %}
     <script src="{% static 'catalog/listing_photos.js' %}" defer></script>
-    <script src="{% static 'catalog/publish.js' %}" defer></script>
+    {% if notice %}
+        <script src="{% static 'js/toast.js' %}" defer></script>
+    {% endif %}
 {% endblock %}
