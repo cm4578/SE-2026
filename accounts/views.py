@@ -15,6 +15,8 @@ from django.views.decorators.http import (
     require_safe,
 )
 
+from config.notices import pop_notice
+
 from .emails import send_verification_email
 from .forms import LoginForm, ProfileForm, RegistrationForm
 from .models import EmailVerification, VerificationResult
@@ -112,19 +114,6 @@ def verify_email(request, token):
         "accounts/verify_email.html",
         {"result": result, "offers_resend": result in RESENDABLE_RESULTS},
     )
-
-
-def pop_notice(request, tag: str):
-    """取出這個頁面的提示，其他頁面的提示放回去，留給它們自己的頁面顯示。"""
-    notice = None
-    for message in messages.get_messages(request):
-        if message.extra_tags == tag:
-            notice = message
-        else:
-            messages.add_message(
-                request, message.level, message.message, extra_tags=message.extra_tags
-            )
-    return notice
 
 
 @never_cache

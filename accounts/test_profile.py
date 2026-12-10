@@ -88,7 +88,7 @@ class ProfileTests(TestCase):
         )
         response = self.client.get(PROFILE)
         self.assertContains(response, "已儲存個人檔案", count=1)
-        self.assertContains(response, "accounts/toast.js")
+        self.assertContains(response, "js/toast.js")
         response = self.client.get(PROFILE)
         self.assertNotContains(response, "已儲存個人檔案")
 
@@ -205,6 +205,14 @@ class ProfileTests(TestCase):
                     rf'id="{name}"[^>]*aria-invalid="true"[^>]*'
                     rf'aria-describedby="{name}-error {name}-hint"',
                 )
+        # 錯誤摘要（PO 在 PR #74 決定），每項連到對應的欄位。
+        self.assertContains(response, "有 2 個地方需要修正，請確認下列欄位後再儲存。")
+        self.assertRegex(html, r'<a href="#nickname"[^>]*>請填寫暱稱</a>')
+        self.assertRegex(html, rf'<a href="#phone"[^>]*>{PHONE_ERROR}</a>')
+
+    def test_no_error_summary_without_errors(self):
+        response = self.client.get(PROFILE)
+
         self.assertNotContains(response, "個地方需要修正")
 
 
@@ -221,12 +229,9 @@ class UnverifiedProfileTests(TestCase):
 
         self.assertContains(response, "驗證 Email 後才能編輯個人檔案。")
         self.assertContains(response, reverse("accounts:resend_verification"))
-        self.assertInHTML(
-            '<dd class="text-body">new@example.test</dd>', response.content.decode()
-        )
-        self.assertInHTML(
-            '<dd class="text-body">新來的</dd>', response.content.decode()
-        )
+        html = response.content.decode()
+        self.assertRegex(html, r">\s*new@example.test\s*</dd>")
+        self.assertRegex(html, r">\s*新來的\s*</dd>")
         self.assertNotContains(response, "儲存個人檔案")
         # 不顯示導覽列下的「Email 尚未驗證」提示列（Q97）。
         self.assertNotContains(response, "你的 Email 尚未驗證")
@@ -238,6 +243,15 @@ class UnverifiedProfileTests(TestCase):
         self.user.refresh_from_db()
         self.assertEqual(self.user.nickname, "新來的")
         self.assertFalse(RecipientInfo.objects.exists())
+
+    def test_long_email_wraps_on_mobile(self):
+        """長 Email 不能撐開手機版的版面（PR #74 審查）。"""
+        html = self.client.get(PROFILE).content.decode()
+
+        self.assertIn("grid-cols-[96px_minmax(0,1fr)]", html)
+        self.assertRegex(
+            html, r'<dd class="[^"]*wrap-anywhere[^"]*">\s*new@example.test\s*</dd>'
+        )
 
 
 class ProfileNavTests(TestCase):

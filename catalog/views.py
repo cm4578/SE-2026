@@ -10,6 +10,8 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
+from config.notices import pop_notice
+
 from .forms import PublishForm, normalize_isbn
 from .models import CONDITION_GRADES, PAYMENT, SHIPPING, Book, Listing
 
@@ -169,18 +171,11 @@ def listing_detail(request, pk):
     if listing.status != "上架中":
         return render(request, "catalog/unavailable.html")
     # 回應遺失時，首次成功提示可能還在佇列，只顯示這筆刊登最近一次的結果。
-    notice = None
-    if request.user.pk == listing.seller_id:
-        for message in messages.get_messages(request):
-            if message.extra_tags == f"listing-{pk}":
-                notice = message
-            else:
-                messages.add_message(
-                    request,
-                    message.level,
-                    message.message,
-                    extra_tags=message.extra_tags,
-                )
+    notice = (
+        pop_notice(request, f"listing-{pk}")
+        if request.user.pk == listing.seller_id
+        else None
+    )
     return render(
         request,
         "catalog/listing_detail.html",
