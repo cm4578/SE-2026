@@ -14,6 +14,7 @@
         {% url 'accounts:logout' as logout_url %}
         {% url 'catalog:listing_create' as publish_url %}
         {% url 'orders:list' as my_orders_url %}
+        {% url 'accounts:profile' as profile_url %}
         <nav class="bg-brand" aria-label="主要導覽">
             {% block nav %}
                 <div class="ps-4 pe-2 lg:px-4">
@@ -34,21 +35,52 @@
                                            {% if nav_current == "orders" %}aria-current="page"{% endif %}>我的訂單</a>
                                     </li>
                                 {% endif %}
+                                {# 暱稱選單（Sprint 5 設計稿 00、Q92），用 Flowbite Dropdown。 #}
                                 <li class="flex">
-                                    <span class="max-w-40 truncate text-base text-white"
-                                          title="{{ user.nickname }}">{{ user.nickname }}</span>
+                                    <div class="relative">
+                                        <button id="user-menu-button"
+                                                type="button"
+                                                class="inline-flex h-11 items-center gap-1 rounded-base px-3 text-base font-medium text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-colors duration-150 motion-reduce:transition-none aria-expanded:bg-brand-strong"
+                                                data-dropdown-toggle="user-menu"
+                                                data-dropdown-placement="bottom-end"
+                                                aria-expanded="false"
+                                                aria-controls="user-menu">
+                                            <span class="max-w-40 truncate"
+                                                  title="{{ user.nickname }}">{{ user.nickname }}</span>
+                                            <svg class="size-4 shrink-0"
+                                                 aria-hidden="true"
+                                                 xmlns="http://www.w3.org/2000/svg"
+                                                 width="24"
+                                                 height="24"
+                                                 fill="none"
+                                                 viewBox="0 0 24 24">
+                                                <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m19 9-7 7-7-7" />
+                                            </svg>
+                                        </button>
+                                        <div id="user-menu"
+                                             class="hidden absolute end-0 top-full z-10 mt-2 w-44 rounded-base border border-default bg-neutral-primary py-2 shadow-lg">
+                                            <ul class="flex flex-col" aria-labelledby="user-menu-button">
+                                                {% if profile_url %}
+                                                    <li>
+                                                        <a href="{{ profile_url }}"
+                                                           class="flex h-11 w-full items-center px-4 text-base text-heading hover:bg-neutral-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">個人檔案</a>
+                                                    </li>
+                                                {% endif %}
+                                                {% if logout_url %}
+                                                    <li>
+                                                        <form method="post" action="{{ logout_url }}">
+                                                            {% csrf_token %}
+                                                            <button type="submit"
+                                                                    class="flex h-11 w-full items-center px-4 text-base text-heading hover:bg-neutral-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+                                                                登出
+                                                            </button>
+                                                        </form>
+                                                    </li>
+                                                {% endif %}
+                                            </ul>
+                                        </div>
+                                    </div>
                                 </li>
-                                {% if logout_url %}
-                                    <li class="flex">
-                                        <form method="post" action="{{ logout_url }}">
-                                            {% csrf_token %}
-                                            <button type="submit"
-                                                    class="rounded-xs font-medium text-white underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
-                                                登出
-                                            </button>
-                                        </form>
-                                    </li>
-                                {% endif %}
                             {% else %}
                                 {% if login_url %}
                                     <li class="flex">
@@ -112,6 +144,12 @@
                                        {% if nav_current == "orders" %}aria-current="page"{% endif %}>我的訂單</a>
                                 </li>
                             {% endif %}
+                            {% if profile_url %}
+                                <li>
+                                    <a href="{{ profile_url }}"
+                                       class="flex h-11 items-center rounded-xs font-medium text-white underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">個人檔案</a>
+                                </li>
+                            {% endif %}
                             {% if logout_url %}
                                 <li>
                                     <form method="post" action="{{ logout_url }}">
@@ -169,6 +207,9 @@
             </div>
         </main>
         <script src="{% static 'js/flowbite.min.js' %}" defer></script>
+        {% if user.is_authenticated %}
+            <script src="{% static 'js/user-menu.js' %}" defer></script>
+        {% endif %}
         {% block scripts %}{% endblock %}
     </body>
 </html>

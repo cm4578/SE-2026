@@ -1,4 +1,5 @@
 import logging
+from math import ceil
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -10,14 +11,43 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
+from config.notices import pop_notice
+
 from .forms import PublishForm, normalize_isbn
 from .models import CONDITION_GRADES, PAYMENT, SHIPPING, Book, Listing
 
 logger = logging.getLogger(__name__)
 
+HOME_PAGE_SIZE = 12
+
+
+def requested_page(value) -> int:
+    try:
+        return max(int(value), 1)
+    except (TypeError, ValueError):
+        return 1
+
 
 def home(request):
-    return render(request, "catalog/home.html")
+    # 「看更多刊登」把要顯示的筆數加 12 筆，重新整理後仍然看得到前面已載入的刊登。
+    on_sale = Listing.objects.filter(status="上架中")
+    total = on_sale.count()
+    last_page = max(ceil(total / HOME_PAGE_SIZE), 1)
+    shown = min(requested_page(request.GET.get("page")), last_page) * HOME_PAGE_SIZE
+    listings = list(
+        on_sale.select_related("book")
+        .prefetch_related("photos")
+        .order_by("-published_at", "-pk")[:shown]
+    )
+    return render(
+        request,
+        "catalog/home.html",
+        {
+            "listings": listings,
+            "next_page": shown // HOME_PAGE_SIZE + 1 if shown < total else None,
+            "first_new": shown + 1,
+        },
+    )
 
 
 def store_image(field, upload, files):
@@ -169,18 +199,11 @@ def listing_detail(request, pk):
     if listing.status != "上架中":
         return render(request, "catalog/unavailable.html")
     # 回應遺失時，首次成功提示可能還在佇列，只顯示這筆刊登最近一次的結果。
-    notice = None
-    if request.user.pk == listing.seller_id:
-        for message in messages.get_messages(request):
-            if message.extra_tags == f"listing-{pk}":
-                notice = message
-            else:
-                messages.add_message(
-                    request,
-                    message.level,
-                    message.message,
-                    extra_tags=message.extra_tags,
-                )
+    notice = (
+        pop_notice(request, f"listing-{pk}")
+        if request.user.pk == listing.seller_id
+        else None
+    )
     return render(
         request,
         "catalog/listing_detail.html",

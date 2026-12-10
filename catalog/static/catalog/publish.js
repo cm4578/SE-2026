@@ -1,9 +1,3 @@
-const toast = document.querySelector("[data-toast]");
-if (toast) {
-  toast.querySelector("button").addEventListener("click", () => toast.remove());
-  setTimeout(() => toast.remove(), 5000);
-}
-
 // 設計稿 02 發布刊登用到的 Flowbite 線條圖示。
 const ICON_PATHS = {
   error: "M12 13V8m0 8h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",
