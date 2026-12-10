@@ -49,7 +49,13 @@
                 {% include "orders/choice_field.html" with field=form.shipping %}
                 <section aria-labelledby="receiver-title">
                     <h2 id="receiver-title" class="text-xl font-bold text-heading">收件資訊</h2>
-                    <p class="mt-2 text-sm text-pretty text-body-subtle">在個人檔案存好收件資訊，下次下單會自動帶入。</p>
+                    <p class="mt-2 text-sm text-pretty text-body-subtle">
+                        {% if prefilled %}
+                            已帶入個人檔案的收件資訊。這裡的修改只用在這筆訂單，不會改到個人檔案。
+                        {% else %}
+                            在個人檔案存好收件資訊，下次下單會自動帶入。
+                        {% endif %}
+                    </p>
                     <div class="mt-6 grid grid-cols-1 items-start gap-x-8 gap-y-6 lg:grid-cols-2">
                         {% include "includes/form_field.html" with field=form.recipient_name type="text" autocomplete="name" maxlength=50 %}
                         {% include "includes/form_field.html" with field=form.phone type="tel" autocomplete="tel" inputmode="numeric" maxlength=12 hint="09 開頭，共 10 碼" %}

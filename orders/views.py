@@ -4,11 +4,22 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods
 
+from accounts.models import RecipientInfo
 from catalog.models import Listing
 
 from .forms import OrderForm
 from .models import Order
 from .services import ListingUnavailable, OrderRejected, place_order
+
+# 個人檔案的收件資訊欄位，名稱和下單表單相同（F1）。
+RECIPIENT_FIELDS = ("recipient_name", "phone", "pickup_store", "address")
+
+
+def saved_recipient(user) -> dict[str, str]:
+    """個人檔案存的收件資訊，只回傳有填的欄位，用來帶入下單表單（#21 驗收條件 2）。"""
+    info = RecipientInfo.objects.filter(user=user).first()
+    values = {name: getattr(info, name, "") for name in RECIPIENT_FIELDS}
+    return {name: value for name, value in values.items() if value}
 
 
 def order_notice_tag(order_pk: int) -> str:
@@ -38,7 +49,8 @@ def order_create(request, listing_pk):
         return redirect("catalog:listing_detail", pk=listing.pk)
     if request.method == "GET" and listing.status != "上架中":
         return render(request, "catalog/unavailable.html")
-    form = OrderForm(request.POST or None, listing=listing)
+    saved = saved_recipient(request.user)
+    form = OrderForm(request.POST or None, listing=listing, initial=saved)
     if request.method == "POST":
         if listing.status != "上架中":
             return listing_unavailable(request, listing)
@@ -54,7 +66,12 @@ def order_create(request, listing_pk):
     return render(
         request,
         "orders/checkout.html",
-        {"form": form, "listing": listing, "photo": listing.photos.first()},
+        {
+            "form": form,
+            "listing": listing,
+            "photo": listing.photos.first(),
+            "prefilled": bool(saved),
+        },
     )
 
 
