@@ -1,4 +1,5 @@
 import logging
+from math import ceil
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -15,9 +16,36 @@ from .models import CONDITION_GRADES, PAYMENT, SHIPPING, Book, Listing
 
 logger = logging.getLogger(__name__)
 
+HOME_PAGE_SIZE = 12
+
+
+def requested_page(value) -> int:
+    try:
+        return max(int(value), 1)
+    except (TypeError, ValueError):
+        return 1
+
 
 def home(request):
-    return render(request, "catalog/home.html")
+    # 「看更多刊登」把要顯示的筆數加 12 筆，重新整理後仍然看得到前面已載入的刊登。
+    on_sale = Listing.objects.filter(status="上架中")
+    total = on_sale.count()
+    last_page = max(ceil(total / HOME_PAGE_SIZE), 1)
+    shown = min(requested_page(request.GET.get("page")), last_page) * HOME_PAGE_SIZE
+    listings = list(
+        on_sale.select_related("book")
+        .prefetch_related("photos")
+        .order_by("-published_at", "-pk")[:shown]
+    )
+    return render(
+        request,
+        "catalog/home.html",
+        {
+            "listings": listings,
+            "next_page": shown // HOME_PAGE_SIZE + 1 if shown < total else None,
+            "first_new": shown + 1,
+        },
+    )
 
 
 def store_image(field, upload, files):
