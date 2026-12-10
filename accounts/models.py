@@ -87,6 +87,14 @@ class User(AbstractUser):
         """
         return self.email_verified
 
+    def can_buy(self) -> bool:
+        """回傳這個帳號現在能不能下單。
+
+        和 `can_sell()` 一樣由其他模組呼叫，之後的停權（#29）與刪除申請（#14）
+        也加在這裡。目前的條件只有 Email 已驗證（Q54）。
+        """
+        return self.email_verified
+
 
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()

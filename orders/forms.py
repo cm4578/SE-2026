@@ -1,0 +1,62 @@
+from django import forms
+from django.core.validators import RegexValidator
+
+PHONE_ERROR = "手機號碼要是 09 開頭的 10 碼數字"
+
+# 物流方式需要的收件欄位（F1）。沒選到的欄位清空，不保存（#21 跨 Story 品質要求）。
+SHIPPING_FIELDS = {"pickup": "pickup_store", "delivery": "address"}
+
+
+class OrderForm(forms.Form):
+    shipping = forms.ChoiceField(
+        label="物流方式",
+        widget=forms.RadioSelect,
+        error_messages={
+            "required": "請選擇物流方式",
+            "invalid_choice": "請從賣家提供的物流方式選一種",
+        },
+    )
+    recipient_name = forms.CharField(
+        label="收件人姓名",
+        max_length=50,
+        error_messages={"required": "請填寫收件人姓名"},
+    )
+    # 含連字號或空白時不自動去掉，視為格式不符（Q94），所以不 strip。
+    phone = forms.CharField(
+        label="手機號碼",
+        strip=False,
+        validators=[RegexValidator(r"\A09\d{8}\Z", PHONE_ERROR)],
+        error_messages={"required": "請填寫手機號碼"},
+    )
+    pickup_store = forms.CharField(label="取貨門市", max_length=50, required=False)
+    address = forms.CharField(label="收件地址", max_length=200, required=False)
+    payment = forms.ChoiceField(
+        label="付款方式",
+        widget=forms.RadioSelect,
+        error_messages={
+            "required": "請選擇付款方式",
+            "invalid_choice": "請從賣家提供的付款方式選一種",
+        },
+    )
+
+    def __init__(self, *args, listing, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name, options in (
+            ("shipping", listing.shipping_options()),
+            ("payment", listing.payment_options()),
+        ):
+            self.fields[name].choices = options
+            # 賣家只提供一種時預先選好（Sprint 5 設計稿 08）。
+            if len(options) == 1:
+                self.fields[name].initial = options[0][0]
+
+    def clean(self):
+        cleaned = super().clean()
+        selected = SHIPPING_FIELDS.get(cleaned.get("shipping"))
+        for name in SHIPPING_FIELDS.values():
+            if name != selected:
+                cleaned[name] = ""
+                self.errors.pop(name, None)
+            elif not cleaned.get(name) and name not in self.errors:
+                self.add_error(name, f"請填寫{self.fields[name].label}")
+        return cleaned

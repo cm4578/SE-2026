@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% load static l10n %}
+{% block title %}訂單詳情｜二手書交易平台{% endblock %}
+{% block content %}
+    <h1 class="text-2xl font-bold text-heading">訂單詳情</h1>
+    <div class="mt-6 grid items-start gap-8 lg:mt-8 lg:grid-cols-[1fr_320px] lg:gap-12">
+        <section class="rounded-base border border-default p-4 lg:order-last lg:p-6"
+                 aria-labelledby="status-title">
+            <h2 id="status-title" class="text-sm text-body-subtle">訂單狀態</h2>
+            <p class="mt-2">
+                <span class="inline-flex shrink-0 items-center whitespace-nowrap rounded-base bg-brand-softer px-2 py-1 text-sm font-medium text-fg-brand">{{ order.get_status_display }}</span>
+            </p>
+            {% if order.status == "待出貨" %}
+                <p class="mt-3 text-base leading-body text-pretty text-body">
+                    {% if is_buyer %}
+                        已下單，等賣家出貨。
+                    {% else %}
+                        買家已下單。寄出這本書後，按「標記出貨」。
+                    {% endif %}
+                </p>
+            {% endif %}
+        </section>
+        <div>
+            <section aria-labelledby="book-title">
+                <h2 id="book-title" class="text-base font-bold text-heading">書籍</h2>
+                {% url 'catalog:listing_detail' order.listing.pk as listing_url %}
+                <div class="mt-4">
+                    {% if is_buyer %}
+                        {% include "orders/book.html" with listing=order.listing party="賣家" name=order.listing.seller.nickname url=listing_url %}
+                    {% else %}
+                        {% include "orders/book.html" with listing=order.listing party="買家" name=order.buyer.nickname url=listing_url %}
+                    {% endif %}
+                </div>
+            </section>
+            <section class="mt-8 border-t border-default pt-6"
+                     aria-labelledby="order-info">
+                <h2 id="order-info" class="text-base font-bold text-heading">訂單資料</h2>
+                <dl class="mt-4 grid grid-cols-[96px_1fr] gap-x-4 gap-y-3 text-base">
+                    <dt class="text-body-subtle">成交價</dt>
+                    <dd class="text-body">
+                        <span class="text-base font-medium text-heading tabular-nums"><span class="text-sm">NT$</span> {{ order.price|unlocalize }}</span>
+                    </dd>
+                    <dt class="text-body-subtle">付款方式</dt>
+                    <dd class="text-body">
+                        {{ order.get_payment_display }}
+                    </dd>
+                    <dt class="text-body-subtle">物流方式</dt>
+                    <dd class="text-body">
+                        {{ order.get_shipping_display }}
+                    </dd>
+                    <dt class="text-body-subtle">下單時間</dt>
+                    <dd class="text-body">
+                        <span class="tabular-nums">{{ order.placed_at|date:"Y/m/d H:i" }}</span>
+                    </dd>
+                </dl>
+            </section>
+            <section class="mt-8 border-t border-default pt-6"
+                     aria-labelledby="receiver-info">
+                <h2 id="receiver-info" class="text-base font-bold text-heading">收件資訊</h2>
+                <dl class="mt-4 grid grid-cols-[96px_1fr] gap-x-4 gap-y-3 text-base">
+                    <dt class="text-body-subtle">收件人</dt>
+                    <dd class="text-body wrap-anywhere">
+                        {{ order.recipient_name }}
+                    </dd>
+                    <dt class="text-body-subtle">手機號碼</dt>
+                    <dd class="text-body">
+                        <span class="tabular-nums">{{ order.phone }}</span>
+                    </dd>
+                    {% if order.shipping == "pickup" %}
+                        <dt class="text-body-subtle">取貨門市</dt>
+                        <dd class="text-body wrap-anywhere">
+                            {{ order.pickup_store }}
+                        </dd>
+                    {% else %}
+                        <dt class="text-body-subtle">收件地址</dt>
+                        <dd class="text-body wrap-anywhere">
+                            {{ order.address }}
+                        </dd>
+                    {% endif %}
+                </dl>
+            </section>
+        </div>
+    </div>
+    {% if notice %}
+        {% include "includes/toast.html" with message=notice %}
+    {% endif %}
+{% endblock %}
+{% block scripts %}
+    <script src="{% static 'orders/toast.js' %}" defer></script>
+{% endblock %}

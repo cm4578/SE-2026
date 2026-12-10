@@ -68,6 +68,27 @@ class Listing(models.Model):
     def __str__(self):
         return self.book.title
 
+    def shipping_options(self) -> list[tuple[str, str]]:
+        """賣家為這筆刊登設定的物流方式，依固定順序回傳（代碼, 名稱）。"""
+        return [option for option in SHIPPING if option[0] in self.shipping]
+
+    def payment_options(self) -> list[tuple[str, str]]:
+        """賣家為這筆刊登設定的付款方式，依固定順序回傳（代碼, 名稱）。"""
+        return [option for option in PAYMENT if option[0] in self.payment]
+
+    def reserve(self) -> bool:
+        """把「上架中」的刊登改成「交易中」，回傳有沒有改成功。
+
+        用條件更新，同時有兩筆下單時只有一筆會成功（#21 驗收條件 4）。
+        要和建立訂單放在同一個 transaction，由訂單模組呼叫。
+        """
+        reserved = Listing.objects.filter(pk=self.pk, status="上架中").update(
+            status="交易中"
+        )
+        if reserved:
+            self.status = "交易中"
+        return bool(reserved)
+
 
 class ListingPhoto(models.Model):
     listing = models.ForeignKey(
