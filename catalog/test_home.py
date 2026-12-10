@@ -102,6 +102,26 @@ class LatestListingsTests(TestCase):
         self.assertEqual(self.titles(response), expected)
         self.assertNotContains(response, "看更多刊登")
 
+    def test_more_button_loads_without_reload(self):
+        for minute in range(1, 14):
+            listing = self.create_listing(f"第{minute}本", minute)
+
+        html = self.client.get(HOME).content.decode()
+
+        # home.js 接手「看更多刊登」：抓下一頁，只把還沒顯示的卡片接在清單後面。
+        self.assertIn("<ul data-listings", html)
+        self.assertIn(f'data-listing="{listing.pk}"', html)
+        self.assertRegex(html, r'<a href="\?page=2#listing-13"\s+data-load-more')
+        self.assertIn('<div class="mt-8" data-more>', html)
+        self.assertIn('src="/static/catalog/home.js" defer', html)
+
+    def test_no_script_without_more_button(self):
+        self.create_listing("只有一本", 1)
+
+        response = self.client.get(HOME)
+
+        self.assertNotContains(response, "catalog/home.js")
+
     def test_no_more_button_with_twelve_or_fewer(self):
         for minute in range(1, 13):
             self.create_listing(f"第{minute}本", minute)

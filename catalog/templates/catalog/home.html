@@ -1,11 +1,12 @@
 {% extends "base.html" %}
-{% load l10n %}
+{% load l10n static %}
 {% block content %}
     <h1 class="text-2xl font-bold text-heading">最新刊登</h1>
     {% if listings %}
-        <ul class="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-6">
+        <ul data-listings
+            class="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-6">
             {% for listing in listings %}
-                <li id="listing-{{ forloop.counter }}">
+                <li id="listing-{{ forloop.counter }}" data-listing="{{ listing.pk }}">
                     <a href="{% url 'catalog:listing_detail' listing.pk %}"
                        class="group block rounded-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
                         <div class="relative aspect-[3/4] w-full overflow-hidden rounded-xs border border-default bg-neutral-tertiary">
@@ -34,12 +35,18 @@
             {% endfor %}
         </ul>
         {% if next_page %}
-            <div class="mt-8">
+            <div class="mt-8" data-more>
                 <a href="?page={{ next_page }}#listing-{{ first_new }}"
+                   data-load-more
                    class="inline-flex h-11 w-full items-center justify-center whitespace-nowrap rounded-base border border-default-medium bg-neutral-primary px-4 text-base font-medium text-heading hover:bg-neutral-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none lg:w-40">看更多刊登</a>
             </div>
         {% endif %}
     {% else %}
         <p class="mt-6 text-base text-body">目前還沒有刊登</p>
+    {% endif %}
+{% endblock %}
+{% block scripts %}
+    {% if next_page %}
+        <script src="{% static 'catalog/home.js' %}" defer></script>
     {% endif %}
 {% endblock %}
