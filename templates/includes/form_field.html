@@ -3,15 +3,17 @@
     field：表單欄位；type：input 的 type；autocomplete：瀏覽器自動填入的種類；
     hint：欄位下方的提示（選填）；password_rules：列在密碼欄下方的密碼規則（選填）；
     password_toggle：密碼欄右側加上顯示或隱藏密碼的眼睛圖示，頁面要另外載入 accounts/password-toggle.js；
-    hide_required_mark：必填欄位的標籤旁不顯示「必填」（選填），例如設計稿 07 登入。
+    hide_required_mark：必填欄位的標籤旁不顯示「必填」（選填），例如設計稿 07 登入；
+    maxlength、inputmode：input 的同名屬性（選填），例如 Sprint 5 設計稿 08 下單的手機號碼；
+    required：沒有用表單的必填設定時，另外標示必填（選填），例如下單時依物流方式必填的欄位。
 {% endcomment %}
 <div>
     <label class="mb-2 block text-base font-medium text-heading"
            for="{{ field.id_for_label }}">
-        {{ field.label }}{% if field.field.required and not hide_required_mark %}<span class="ms-2 text-sm font-normal text-body-subtle">必填</span>{% endif %}
+        {{ field.label }}{% if field.field.required and not hide_required_mark or required %}<span class="ms-2 text-sm font-normal text-body-subtle">必填</span>{% endif %}
     </label>
     <div {% if password_toggle %}class="relative"{% endif %}>
-        <input type="{{ type }}" id="{{ field.id_for_label }}" name="{{ field.html_name }}" {% if type != "password" %}value="{{ field.value|default_if_none:'' }}"{% endif %} autocomplete="{{ autocomplete }}" {% if field.field.required %}required{% endif %} {% if field.errors %}aria-invalid="true"{% endif %} {% if field.errors or hint or password_rules %}aria-describedby="{% if field.errors %}{{ field.id_for_label }}-error{% endif %}{% if hint %}{% if field.errors %} {% endif %}{{ field.id_for_label }}-hint{% endif %}{% if password_rules %}{% if field.errors or hint %} {% endif %}{{ field.id_for_label }}-rules{% endif %}"{% endif %} class="block h-11 w-full rounded-base border bg-neutral-primary text-base text-body {% if field.errors %}border-danger{% else %}border-default-medium{% endif %} {% if password_toggle %}ps-3 pe-12{% else %}px-3{% endif %} {% if field.errors %}ring-1 ring-danger focus:border-danger focus:ring-danger{% else %}focus:border-brand focus:ring-1 focus:ring-brand{% endif %}">
+        <input type="{{ type }}" id="{{ field.id_for_label }}" name="{{ field.html_name }}" {% if type != "password" %}value="{{ field.value|default_if_none:'' }}"{% endif %} autocomplete="{{ autocomplete }}" {% if field.field.required or required %}required{% endif %} {% if maxlength %}maxlength="{{ maxlength }}"{% endif %} {% if inputmode %}inputmode="{{ inputmode }}"{% endif %} {% if field.errors %}aria-invalid="true"{% endif %} {% if field.errors or hint or password_rules %}aria-describedby="{% if field.errors %}{{ field.id_for_label }}-error{% endif %}{% if hint %}{% if field.errors %} {% endif %}{{ field.id_for_label }}-hint{% endif %}{% if password_rules %}{% if field.errors or hint %} {% endif %}{{ field.id_for_label }}-rules{% endif %}"{% endif %} class="block h-11 w-full rounded-base border bg-neutral-primary text-base text-body {% if field.errors %}border-danger{% else %}border-default-medium{% endif %} {% if password_toggle %}ps-3 pe-12{% else %}px-3{% endif %} {% if field.errors %}ring-1 ring-danger focus:border-danger focus:ring-danger{% else %}focus:border-brand focus:ring-1 focus:ring-brand{% endif %}">
         {% if password_toggle %}
             {# 密碼隱藏時是睜開的眼睛（按了顯示密碼），顯示中換成劃線的眼睛（按了隱藏密碼）。 #}
             <button type="button"

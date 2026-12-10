@@ -8,10 +8,15 @@ from django.contrib.auth.views import redirect_to_login
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
-from django.views.decorators.http import require_POST, require_safe
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import (
+    require_http_methods,
+    require_POST,
+    require_safe,
+)
 
 from .emails import send_verification_email
-from .forms import LoginForm, RegistrationForm
+from .forms import LoginForm, ProfileForm, RegistrationForm
 from .models import EmailVerification, VerificationResult
 
 # 驗證失敗時附重寄入口的結果（PO 決定 Q74）。
@@ -106,4 +111,40 @@ def verify_email(request, token):
         request,
         "accounts/verify_email.html",
         {"result": result, "offers_resend": result in RESENDABLE_RESULTS},
+    )
+
+
+def pop_notice(request, tag: str):
+    """取出這個頁面的提示，其他頁面的提示放回去，留給它們自己的頁面顯示。"""
+    notice = None
+    for message in messages.get_messages(request):
+        if message.extra_tags == tag:
+            notice = message
+        else:
+            messages.add_message(
+                request, message.level, message.message, extra_tags=message.extra_tags
+            )
+    return notice
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+def profile(request):
+    # Email 未驗證時不顯示表單，也不儲存（#13 驗收條件 1、2，Q97）。
+    if not request.user.email_verified:
+        return render(request, "accounts/profile.html")
+    if request.method == "POST":
+        form = ProfileForm(request.POST, user=request.user)
+        if form.is_valid():
+            form.save()
+            # 儲存後留在本頁，顯示 toast（Sprint 5 設計稿 11）。
+            messages.success(request, "已儲存個人檔案", extra_tags="profile")
+            return redirect("accounts:profile")
+    else:
+        form = ProfileForm(user=request.user)
+    return render(
+        request,
+        "accounts/profile.html",
+        {"form": form, "notice": pop_notice(request, "profile")},
     )
