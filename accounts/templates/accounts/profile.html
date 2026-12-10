@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}個人檔案｜二手書交易平台{% endblock %}
+{# 個人檔案頁不顯示導覽列下的「Email 尚未驗證」提示列（Q97）。 #}
+{% block email_banner %}{% endblock %}
+{% block content %}
+    <h1 class="text-2xl font-bold text-heading">個人檔案</h1>
+    {% if user.email_verified %}
+        <form method="post" class="mt-8 flex flex-col gap-12" novalidate>
+            {% csrf_token %}
+            <section class="flex flex-col gap-6 lg:grid lg:grid-cols-[1fr_2fr] lg:gap-12"
+                     aria-labelledby="account-title">
+                <div>
+                    <h2 id="account-title" class="text-xl font-bold text-heading">帳號</h2>
+                </div>
+                <div class="flex flex-col gap-6">
+                    <div>
+                        <label for="email" class="mb-2 block text-base font-medium text-heading">Email</label>
+                        <input id="email"
+                               type="email"
+                               value="{{ user.email }}"
+                               readonly
+                               aria-describedby="email-hint"
+                               class="block h-11 w-full rounded-base border border-default bg-neutral-tertiary px-3 text-base text-body">
+                        <p id="email-hint" class="mt-2 text-sm text-pretty text-body-subtle">Email 目前不能修改</p>
+                    </div>
+                    {% include "includes/form_field.html" with field=form.nickname type="text" autocomplete="nickname" maxlength=20 hint="1–20 個字" %}
+                </div>
+            </section>
+            <section class="flex flex-col gap-6 lg:grid lg:grid-cols-[1fr_2fr] lg:gap-12 lg:border-t lg:border-default lg:pt-12"
+                     aria-labelledby="receiver-title">
+                <div>
+                    <h2 id="receiver-title" class="text-xl font-bold text-heading">收件資訊</h2>
+                    <p class="mt-2 text-sm text-pretty text-body-subtle">選填。下單時會帶入所選物流方式需要的欄位，也可以在下單時改。</p>
+                </div>
+                <div class="flex flex-col gap-6">
+                    <div class="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8">
+                        {% include "includes/form_field.html" with field=form.recipient_name type="text" autocomplete="name" maxlength=50 %}
+                        {% include "includes/form_field.html" with field=form.phone type="tel" autocomplete="tel" inputmode="numeric" maxlength=12 hint="09 開頭，共 10 碼" %}
+                    </div>
+                    {% include "includes/form_field.html" with field=form.pickup_store type="text" autocomplete="off" maxlength=50 hint="選超商取貨時帶入" %}
+                    {% include "includes/form_field.html" with field=form.address type="text" autocomplete="street-address" maxlength=200 hint="選宅配時帶入，請填完整的收件地址" %}
+                </div>
+            </section>
+            <div class="lg:-mt-6 lg:grid lg:grid-cols-[1fr_2fr] lg:gap-12">
+                <button type="submit"
+                        class="inline-flex h-11 w-full items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none border-transparent bg-brand text-white hover:bg-brand-strong lg:col-start-2 lg:w-40">
+                    儲存個人檔案
+                </button>
+            </div>
+        </form>
+        {% if notice %}
+            {% include "includes/toast.html" with message=notice.message %}
+        {% endif %}
+    {% else %}
+        <div class="flex items-start gap-3 rounded-base p-4 bg-neutral-tertiary text-heading mt-6 max-w-160"
+             role="status">
+            <svg class="mt-1 size-4 shrink-0"
+                 aria-hidden="true"
+                 xmlns="http://www.w3.org/2000/svg"
+                 width="24"
+                 height="24"
+                 fill="none"
+                 viewBox="0 0 24 24">
+                <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 11h2v5m-2 0h4m-2.592-8.5h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+            </svg>
+            <div class="min-w-0 flex-1 text-base text-pretty">
+                <p>驗證 Email 後才能編輯個人檔案。</p>
+                <form method="post" action="{% url 'accounts:resend_verification' %}">
+                    {% csrf_token %}
+                    <button type="submit"
+                            class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none border-transparent w-full lg:w-auto bg-brand text-white hover:bg-brand-strong mt-4">
+                        重寄驗證信
+                    </button>
+                </form>
+            </div>
+        </div>
+        <section class="mt-8 max-w-160 border-t border-default pt-6"
+                 aria-labelledby="account-info">
+            <h2 id="account-info" class="text-base font-bold text-heading">帳號</h2>
+            <dl class="mt-4 grid grid-cols-[96px_1fr] gap-x-4 gap-y-3 text-base">
+                <dt class="text-body-subtle">Email</dt>
+                <dd class="text-body">
+                    {{ user.email }}
+                </dd>
+                <dt class="text-body-subtle">暱稱</dt>
+                <dd class="text-body">
+                    {{ user.nickname }}
+                </dd>
+            </dl>
+        </section>
+    {% endif %}
+{% endblock %}
+{% block scripts %}
+    {% if notice %}
+        <script src="{% static 'accounts/toast.js' %}" defer></script>
+    {% endif %}
+{% endblock %}
