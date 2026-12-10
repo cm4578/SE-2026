@@ -448,6 +448,22 @@ class OrderDetailViewTests(OrderTestData):
         )
         self.assertNotContains(self.client.get(self.url), "data-toast")
 
+    def test_notice_uses_shared_toast_script(self):
+        """提示與 toast JS 使用共用的版本（PR #74 審查）。"""
+        self.client.force_login(self.buyer)
+        response = self.client.post(
+            reverse("orders:create", args=[create_listing(self.seller).pk]),
+            PICKUP,
+            follow=True,
+        )
+
+        self.assertContains(response, "data-toast")
+        self.assertContains(response, "js/toast.js")
+        self.assertNotContains(response, "orders/toast.js")
+        self.assertNotContains(
+            self.client.get(response.request["PATH_INFO"]), "data-toast"
+        )
+
 
 class ListingDetailOrderLinkTests(OrderTestData):
     def test_verified_buyer_gets_link_to_checkout(self):

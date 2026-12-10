@@ -10,6 +10,7 @@ from django.views.decorators.http import (
 
 from accounts.models import RecipientInfo
 from catalog.models import Listing
+from config.notices import pop_notice
 
 from .forms import OrderForm
 from .models import Order
@@ -84,19 +85,6 @@ def order_create(request, listing_pk):
             "prefilled": bool(saved),
         },
     )
-
-
-def pop_notice(request, tag: str):
-    """取出這個頁面的提示，其他頁面的提示放回去，留給它們自己的頁面顯示。"""
-    notice = None
-    for message in messages.get_messages(request):
-        if message.extra_tags == tag:
-            notice = message
-        else:
-            messages.add_message(
-                request, message.level, message.message, extra_tags=message.extra_tags
-            )
-    return notice
 
 
 @login_required
