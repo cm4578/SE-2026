@@ -87,6 +87,14 @@ class User(AbstractUser):
         """
         return self.email_verified
 
+    def can_buy(self) -> bool:
+        """回傳這個帳號現在能不能下單。
+
+        和 `can_sell()` 一樣由其他模組呼叫，之後的停權（#29）與刪除申請（#14）
+        也加在這裡。目前的條件只有 Email 已驗證（Q54）。
+        """
+        return self.email_verified
+
     def is_admin(self) -> bool:
         """回傳這個帳號是不是管理員。
 
@@ -179,3 +187,30 @@ class EmailVerification(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user}（{timezone.localtime(self.sent_at):%Y-%m-%d %H:%M} 寄出）"
+
+
+class RecipientInfo(models.Model):
+    """使用者存在個人檔案的收件資訊，下單時帶入所選物流方式需要的欄位。
+
+    四項都選填（Q15、F1），格式由個人檔案的表單檢查（Q55、Q94）。
+    依 PO 決定拆成獨立的 model，不放在 User 上（設計審查第 6 條）。
+    訂單另存當次的收件資訊，這裡修改不影響已成立的訂單。
+    """
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="recipient_info",
+        verbose_name="使用者",
+    )
+    recipient_name = models.CharField("收件人姓名", max_length=50, blank=True)
+    phone = models.CharField("手機號碼", max_length=10, blank=True)
+    pickup_store = models.CharField("取貨門市", max_length=50, blank=True)
+    address = models.CharField("收件地址", max_length=200, blank=True)
+
+    class Meta:
+        verbose_name = "收件資訊"
+        verbose_name_plural = "收件資訊"
+
+    def __str__(self) -> str:
+        return f"{self.user} 的收件資訊"
