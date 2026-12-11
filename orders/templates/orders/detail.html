@@ -26,8 +26,8 @@
                 {% if not is_buyer %}
                     <button type="button"
                             class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none border-transparent bg-brand text-white hover:bg-brand-strong mt-6 w-full"
-                            data-ship-open
-                            aria-haspopup="dialog"
+                            data-modal-target="ship-modal"
+                            data-modal-toggle="ship-modal"
                             aria-describedby="ship-hint">標記出貨</button>
                     <p id="ship-hint" class="mt-2 text-sm text-pretty text-body-subtle">標記後訂單變成「運送中」，系統會自動產生託運單號。</p>
                 {% endif %}
@@ -124,49 +124,56 @@
         </div>
     </div>
     {% if not is_buyer and order.status == "待出貨" %}
-        {# 確認對話框（Sprint 5 設計稿 10）：用原生 dialog，Esc 與「返回」都能關閉。 #}
-        <dialog id="ship-modal"
-                class="m-auto w-[calc(100%-2rem)] max-w-md rounded-base border border-default bg-neutral-primary p-6 text-body shadow-lg backdrop:bg-heading/60"
-                aria-labelledby="ship-modal-title"
-                aria-describedby="ship-modal-desc">
-            <div class="flex items-start justify-between gap-4">
-                <h2 id="ship-modal-title" class="text-xl font-bold text-heading">標記出貨</h2>
-                <button type="button"
-                        class="-me-2 -mt-2 inline-flex size-11 shrink-0 items-center justify-center rounded-base text-body hover:bg-neutral-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-                        aria-label="關閉"
-                        data-ship-close>
-                    <svg class="size-5"
-                         aria-hidden="true"
-                         xmlns="http://www.w3.org/2000/svg"
-                         width="24"
-                         height="24"
-                         fill="none"
-                         viewBox="0 0 24 24">
-                        <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18 17.94 6M18 18 6.06 6" />
-                    </svg>
-                </button>
+        {# 確認對話框（Sprint 5 設計稿 10）：用 Flowbite Modal，Esc、「返回」和關閉按鈕都能關閉。 #}
+        <div id="ship-modal"
+             tabindex="-1"
+             aria-hidden="true"
+             aria-labelledby="ship-modal-title"
+             aria-describedby="ship-modal-desc"
+             class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+            <div class="w-full max-w-md rounded-base border border-default bg-neutral-primary p-6 shadow-lg">
+                <div class="flex items-start justify-between gap-4">
+                    <h2 id="ship-modal-title" class="text-xl font-bold text-heading">標記出貨</h2>
+                    <button type="button"
+                            class="-me-2 -mt-2 inline-flex size-11 shrink-0 items-center justify-center rounded-base text-body hover:bg-neutral-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                            aria-label="關閉"
+                            data-modal-hide="ship-modal">
+                        <svg class="size-5"
+                             aria-hidden="true"
+                             xmlns="http://www.w3.org/2000/svg"
+                             width="24"
+                             height="24"
+                             fill="none"
+                             viewBox="0 0 24 24">
+                            <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18 17.94 6M18 18 6.06 6" />
+                        </svg>
+                    </button>
+                </div>
+                <p id="ship-modal-desc"
+                   class="mt-4 text-base leading-body text-pretty text-body">
+                    確定已經寄出《{{ order.listing.book.title }}》了嗎？標記後訂單會變成「運送中」並產生託運單號，不能復原。
+                </p>
+                <form method="post"
+                      action="{% url 'orders:ship' order.pk %}"
+                      class="mt-6 flex flex-col gap-3">
+                    {% csrf_token %}
+                    <button type="submit"
+                            class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none border-transparent bg-brand text-white hover:bg-brand-strong w-full">標記出貨</button>
+                    <button type="button"
+                            class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none border-default-medium bg-neutral-primary text-heading hover:bg-neutral-tertiary w-full"
+                            data-modal-hide="ship-modal"
+                            data-ship-modal-focus>返回</button>
+                </form>
             </div>
-            <p id="ship-modal-desc"
-               class="mt-4 text-base leading-body text-pretty text-body">
-                確定已經寄出《{{ order.listing.book.title }}》了嗎？標記後訂單會變成「運送中」並產生託運單號，不能復原。
-            </p>
-            <form method="post"
-                  action="{% url 'orders:ship' order.pk %}"
-                  class="mt-6 flex flex-col gap-3">
-                {% csrf_token %}
-                <button type="submit"
-                        class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none border-transparent bg-brand text-white hover:bg-brand-strong w-full">標記出貨</button>
-                <button type="button"
-                        class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none border-default-medium bg-neutral-primary text-heading hover:bg-neutral-tertiary w-full"
-                        data-ship-close>返回</button>
-            </form>
-        </dialog>
+        </div>
     {% endif %}
     {% if notice.level_tag == "success" %}
         {% include "includes/toast.html" with message=notice %}
     {% endif %}
 {% endblock %}
 {% block scripts %}
-    <script src="{% static 'orders/toast.js' %}" defer></script>
-    <script src="{% static 'orders/ship.js' %}" defer></script>
+    <script src="{% static 'js/toast.js' %}" defer></script>
+    {% if not is_buyer and order.status == "待出貨" %}
+        <script src="{% static 'orders/ship-modal.js' %}" defer></script>
+    {% endif %}
 {% endblock %}
