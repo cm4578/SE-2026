@@ -113,6 +113,9 @@ class ShipViewTests(ShipTestData):
         self.assertContains(response, "返回")
         self.assertContains(response, 'data-modal-toggle="ship-modal"')
         self.assertNotContains(response, "orders/ship.js")
+        # 打開對話框時把焦點移到「返回」（PO 在 PR #72 決定）。
+        self.assertContains(response, "orders/ship-modal.js")
+        self.assertContains(response, "data-ship-modal-focus")
 
     def test_buyer_has_no_ship_button(self):
         self.client.force_login(self.buyer)
@@ -121,6 +124,7 @@ class ShipViewTests(ShipTestData):
 
         self.assertNotContains(response, self.ship_url)
         self.assertNotContains(response, "不能復原")
+        self.assertNotContains(response, "orders/ship-modal.js")
 
     def test_seller_marks_shipped(self):
         self.client.force_login(self.seller)

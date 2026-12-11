@@ -152,7 +152,8 @@
                             class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none border-transparent bg-brand text-white hover:bg-brand-strong w-full">標記出貨</button>
                     <button type="button"
                             class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none border-default-medium bg-neutral-primary text-heading hover:bg-neutral-tertiary w-full"
-                            data-modal-hide="ship-modal">返回</button>
+                            data-modal-hide="ship-modal"
+                            data-ship-modal-focus>返回</button>
                 </form>
             </div>
         </div>
@@ -163,4 +164,7 @@
 {% endblock %}
 {% block scripts %}
     <script src="{% static 'js/toast.js' %}" defer></script>
+    {% if not is_buyer and order.status == "待出貨" %}
+        <script src="{% static 'orders/ship-modal.js' %}" defer></script>
+    {% endif %}
 {% endblock %}
