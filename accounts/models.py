@@ -95,6 +95,16 @@ class User(AbstractUser):
         """
         return self.email_verified
 
+    def is_admin(self) -> bool:
+        """回傳這個帳號是不是管理員。
+
+        MVP 只有一種管理員角色（Q24），對應 Django 的超級使用者，由團隊用
+        `createsuperuser` 建立。只勾 is_staff 的帳號只有部分權限，不算管理員。
+        其他模組要判斷管理員身分時呼叫這個方法，不要直接讀 is_staff 或 is_superuser。
+        這個方法不包含啟用狀態，呼叫的地方要自己檢查 is_active。
+        """
+        return self.is_staff and self.is_superuser
+
 
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
