@@ -1,5 +1,38 @@
 # 更新紀錄
 
+## v0.2.0
+
+### 新功能
+
+- 買家可以從刊登詳細頁下單 [#21](https://github.com/cm4578/SE-2026/issues/21)
+- 賣家可以標記訂單出貨 [#23](https://github.com/cm4578/SE-2026/issues/23)
+- 使用者可以查看自己的訂單 [#22](https://github.com/cm4578/SE-2026/issues/22)
+- 首頁列出最新刊登 [#59](https://github.com/cm4578/SE-2026/issues/59)
+- 首頁「看更多刊登」不重新整理頁面 [#59](https://github.com/cm4578/SE-2026/issues/59)
+- 首頁「看更多刊登」載入失敗時顯示錯誤提示 [#59](https://github.com/cm4578/SE-2026/issues/59)
+- 使用者可以管理個人檔案與收件資訊 [#13](https://github.com/cm4578/SE-2026/issues/13)
+- 下單時帶入個人檔案的收件資訊 [#21](https://github.com/cm4578/SE-2026/issues/21)
+- 後台只開放給管理員 [#28](https://github.com/cm4578/SE-2026/issues/28)
+
+### 錯誤修正
+
+- 訂單詳情的書名連到刊登，物流加上物流方式 [#21](https://github.com/cm4578/SE-2026/issues/21)
+- 標記出貨時記錄物流方式 [#23](https://github.com/cm4578/SE-2026/issues/23)
+- 依 PR #74 審查加上錯誤摘要並修正長 Email 換行 [#13](https://github.com/cm4578/SE-2026/issues/13)
+- 依 PR #72 審查改用 Flowbite Modal [#23](https://github.com/cm4578/SE-2026/issues/23)
+- 打開出貨確認對話框時把焦點移到「返回」 [#23](https://github.com/cm4578/SE-2026/issues/23)
+- 依 PR #73 審查修改篩選後沒有訂單的文字 [#22](https://github.com/cm4578/SE-2026/issues/22)
+- 依 PR #69 審查修正後台權限判斷與登入表單 [#28](https://github.com/cm4578/SE-2026/issues/28)
+
+### 重構
+
+- 把賣家資格判斷集中到 `User.can_sell()` [#65](https://github.com/cm4578/SE-2026/issues/65)
+- 訂單改用共用的提示函式與 toast JS [#23](https://github.com/cm4578/SE-2026/issues/23)
+
+### 文件
+
+- 新增 Sprint 5 網頁設計稿 [#13](https://github.com/cm4578/SE-2026/issues/13) [#21](https://github.com/cm4578/SE-2026/issues/21) [#22](https://github.com/cm4578/SE-2026/issues/22) [#23](https://github.com/cm4578/SE-2026/issues/23)
+
 ## v0.1.0
 
 ### 新功能
