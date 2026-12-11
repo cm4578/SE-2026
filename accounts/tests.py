@@ -37,6 +37,12 @@ class UserModelTests(TestCase):
         User = get_user_model()
         self.assertTrue(User._meta.get_field("email").unique)
 
+    def test_can_sell_requires_verified_email(self):
+        user = create_user(email_verified=True)
+        self.assertTrue(user.can_sell())
+        user.email_verified = False
+        self.assertFalse(user.can_sell())
+
 
 class UserManagerTests(TestCase):
     def test_create_user_with_email(self):

@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% load l10n %}
+{% block title %}我的訂單｜二手書交易平台{% endblock %}
+{% block content %}
+    <h1 class="text-2xl font-bold text-heading">我的訂單</h1>
+    <nav class="-mx-4 mt-6 overflow-x-auto lg:mx-0" aria-label="依訂單狀態篩選">
+        <ul class="flex w-max min-w-full border-b border-default px-4 lg:px-0">
+            <li class="shrink-0">{% include "orders/status_tab.html" with value="" current=status %}</li>
+            {% for value in statuses %}
+                <li class="shrink-0">{% include "orders/status_tab.html" with value=value current=status %}</li>
+            {% endfor %}
+        </ul>
+    </nav>
+    {% if orders %}
+        {# 手機版是清單，整列都能點（Sprint 5 設計稿 09）。 #}
+        <ul class="mt-2 lg:hidden">
+            {% for order in orders %}
+                {% with photo=order.listing.photos.all.0 %}
+                    <li class="border-b border-default">
+                        <a href="{% url 'orders:detail' order.pk %}"
+                           class="group flex gap-4 py-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+                            <div class="relative aspect-[3/4] w-16 shrink-0 overflow-hidden rounded-xs border border-default bg-neutral-tertiary"
+                                 aria-hidden="true">
+                                {% if photo %}
+                                    <img src="{{ photo.image.url }}" alt="" class="size-full object-cover">
+                                {% endif %}
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-start justify-between gap-3">
+                                    <h2 class="line-clamp-2 font-serif text-base font-semibold text-heading underline-offset-4 group-hover:underline">
+                                        {{ order.listing.book.title }}
+                                    </h2>
+                                    {% include "orders/status_badge.html" with status=order.status %}
+                                </div>
+                                <p class="mt-2 text-sm text-body-subtle tabular-nums">
+                                    你是{% if order.buyer_id == user.pk %}買家{% else %}賣家{% endif %}・{{ order.placed_at|date:"Y/m/d H:i" }}
+                                </p>
+                                <p class="mt-1">
+                                    <span class="text-base font-medium text-heading tabular-nums"><span class="text-sm">NT$</span> {{ order.price|unlocalize }}</span>
+                                </p>
+                            </div>
+                        </a>
+                    </li>
+                {% endwith %}
+            {% endfor %}
+        </ul>
+        <div class="mt-6 hidden lg:block">
+            <table class="w-full text-start text-base">
+                <thead class="border-b border-default text-start text-sm text-body-subtle">
+                    <tr>
+                        <th scope="col" class="py-3 pe-6 text-start font-medium">書籍</th>
+                        <th scope="col" class="py-3 pe-6 text-start font-medium">你的身分</th>
+                        <th scope="col" class="py-3 pe-6 text-start font-medium">成交價</th>
+                        <th scope="col" class="py-3 pe-6 text-start font-medium">下單時間</th>
+                        <th scope="col" class="py-3 pe-6 text-start font-medium">狀態</th>
+                        <th scope="col" class="py-3">
+                            <span class="sr-only">訂單詳情</span>
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for order in orders %}
+                        {% with photo=order.listing.photos.all.0 %}
+                            <tr class="border-b border-default">
+                                <td class="py-4 pe-6">
+                                    <div class="flex items-center gap-4">
+                                        <div class="relative aspect-[3/4] w-12 shrink-0 overflow-hidden rounded-xs border border-default bg-neutral-tertiary"
+                                             aria-hidden="true">
+                                            {% if photo %}
+                                                <img src="{{ photo.image.url }}" alt="" class="size-full object-cover">
+                                            {% endif %}
+                                        </div>
+                                        <span class="font-serif text-base font-semibold text-heading">{{ order.listing.book.title }}</span>
+                                    </div>
+                                </td>
+                                <td class="py-4 pe-6 text-body">
+                                    {% if order.buyer_id == user.pk %}
+                                        買家
+                                    {% else %}
+                                        賣家
+                                    {% endif %}
+                                </td>
+                                <td class="py-4 pe-6">
+                                    <span class="text-base font-medium text-heading tabular-nums"><span class="text-sm">NT$</span> {{ order.price|unlocalize }}</span>
+                                </td>
+                                <td class="py-4 pe-6 text-body tabular-nums">{{ order.placed_at|date:"Y/m/d H:i" }}</td>
+                                <td class="py-4 pe-6">
+                                    {% include "orders/status_badge.html" with status=order.status %}
+                                </td>
+                                <td class="py-4 text-end">
+                                    <a href="{% url 'orders:detail' order.pk %}"
+                                       class="whitespace-nowrap rounded-xs font-medium text-fg-brand underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">查看訂單<span class="sr-only">：{{ order.listing.book.title }}</span></a>
+                                </td>
+                            </tr>
+                        {% endwith %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if next_page %}
+            <div class="mt-8">
+                <a href="?{% if status %}status={{ status|urlencode }}&amp;{% endif %}page={{ next_page }}"
+                   class="inline-flex h-11 w-full items-center justify-center whitespace-nowrap rounded-base border border-default-medium bg-neutral-primary px-4 text-base font-medium text-heading hover:bg-neutral-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none lg:w-40">看更多訂單</a>
+            </div>
+        {% endif %}
+    {% else %}
+        <p class="mt-8 text-base text-body">{% if status %}沒有這個狀態的訂單{% else %}目前還沒有訂單{% endif %}</p>
+        <p class="mt-4">
+            <a href="{% url 'catalog:home' %}"
+               class="rounded-xs font-medium text-fg-brand underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">看最新刊登</a>
+        </p>
+    {% endif %}
+{% endblock %}

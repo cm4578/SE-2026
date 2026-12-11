@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% load static l10n %}
+{% block title %}訂單詳情｜二手書交易平台{% endblock %}
+{% block content %}
+    <p class="mb-4">
+        <a href="{% url 'orders:list' %}"
+           class="rounded-xs font-medium text-fg-brand underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">回我的訂單</a>
+    </p>
+    <h1 class="text-2xl font-bold text-heading">訂單詳情</h1>
+    {% if notice.level_tag == "error" %}
+        {% include "includes/alert.html" with message=notice.message kind="error" extra_class="mt-6" %}
+    {% endif %}
+    <div class="mt-6 grid items-start gap-8 lg:mt-8 lg:grid-cols-[1fr_320px] lg:gap-12">
+        <section class="rounded-base border border-default p-4 lg:order-last lg:p-6"
+                 aria-labelledby="status-title">
+            <h2 id="status-title" class="text-sm text-body-subtle">訂單狀態</h2>
+            <p class="mt-2">{% include "orders/status_badge.html" with status=order.status %}</p>
+            {% if order.status == "待出貨" %}
+                <p class="mt-3 text-base leading-body text-pretty text-body">
+                    {% if is_buyer %}
+                        已下單，等賣家出貨。
+                    {% else %}
+                        買家已下單。寄出這本書後，按<span class="whitespace-nowrap">「標記出貨」</span>。
+                    {% endif %}
+                </p>
+                {% if not is_buyer %}
+                    <button type="button"
+                            class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none border-transparent bg-brand text-white hover:bg-brand-strong mt-6 w-full"
+                            data-modal-target="ship-modal"
+                            data-modal-toggle="ship-modal"
+                            aria-describedby="ship-hint">標記出貨</button>
+                    <p id="ship-hint" class="mt-2 text-sm text-pretty text-body-subtle">標記後訂單變成「運送中」，系統會自動產生託運單號。</p>
+                {% endif %}
+            {% elif order.status == "運送中" and not is_buyer %}
+                <p class="mt-3 text-base leading-body text-pretty text-body">已標記出貨，書正在寄送。</p>
+            {% elif order.status == "訂單完成" and not is_buyer %}
+                <p class="mt-3 text-base leading-body text-pretty text-body">交易已完成。</p>
+            {% endif %}
+        </section>
+        <div>
+            <section aria-labelledby="book-title">
+                <h2 id="book-title" class="text-base font-bold text-heading">書籍</h2>
+                {% url 'catalog:listing_detail' order.listing.pk as listing_url %}
+                <div class="mt-4">
+                    {% if is_buyer %}
+                        {% include "orders/book.html" with listing=order.listing party="賣家" name=order.listing.seller.nickname url=listing_url %}
+                    {% else %}
+                        {% include "orders/book.html" with listing=order.listing party="買家" name=order.buyer.nickname url=listing_url %}
+                    {% endif %}
+                </div>
+            </section>
+            {% if shipment %}
+                <section class="mt-8 border-t border-default pt-6"
+                         aria-labelledby="shipping-info">
+                    <h2 id="shipping-info" class="text-base font-bold text-heading">物流</h2>
+                    <dl class="mt-4 grid grid-cols-[96px_1fr] gap-x-4 gap-y-3 text-base">
+                        <dt class="text-body-subtle">物流狀態</dt>
+                        <dd class="text-body">
+                            {{ shipment.get_status_display }}
+                        </dd>
+                        <dt class="text-body-subtle">託運單號</dt>
+                        <dd class="text-body">
+                            <span class="tabular-nums">{{ shipment.tracking_number }}</span>
+                        </dd>
+                        <dt class="text-body-subtle">出貨時間</dt>
+                        <dd class="text-body">
+                            <span class="tabular-nums">{{ shipment.shipped_at|date:"Y/m/d H:i" }}</span>
+                        </dd>
+                    </dl>
+                </section>
+            {% endif %}
+            <section class="mt-8 border-t border-default pt-6"
+                     aria-labelledby="order-info">
+                <h2 id="order-info" class="text-base font-bold text-heading">訂單資料</h2>
+                <dl class="mt-4 grid grid-cols-[96px_1fr] gap-x-4 gap-y-3 text-base">
+                    <dt class="text-body-subtle">成交價</dt>
+                    <dd class="text-body">
+                        <span class="text-base font-medium text-heading tabular-nums"><span class="text-sm">NT$</span> {{ order.price|unlocalize }}</span>
+                    </dd>
+                    <dt class="text-body-subtle">付款方式</dt>
+                    <dd class="text-body">
+                        {{ order.get_payment_display }}
+                    </dd>
+                    <dt class="text-body-subtle">物流方式</dt>
+                    <dd class="text-body">
+                        {{ order.get_shipping_display }}
+                    </dd>
+                    <dt class="text-body-subtle">下單時間</dt>
+                    <dd class="text-body">
+                        <span class="tabular-nums">{{ order.placed_at|date:"Y/m/d H:i" }}</span>
+                    </dd>
+                </dl>
+            </section>
+            <section class="mt-8 border-t border-default pt-6"
+                     aria-labelledby="receiver-info">
+                <h2 id="receiver-info" class="text-base font-bold text-heading">收件資訊</h2>
+                {# 賣家在訂單結束後看不到收件資訊，買家一直看得到（Q19、Q96）。 #}
+                {% if is_buyer or order.status != "訂單完成" and order.status != "已取消" %}
+                    <dl class="mt-4 grid grid-cols-[96px_1fr] gap-x-4 gap-y-3 text-base">
+                        <dt class="text-body-subtle">收件人</dt>
+                        <dd class="text-body wrap-anywhere">
+                            {{ order.recipient_name }}
+                        </dd>
+                        <dt class="text-body-subtle">手機號碼</dt>
+                        <dd class="text-body">
+                            <span class="tabular-nums">{{ order.phone }}</span>
+                        </dd>
+                        {% if order.shipping == "pickup" %}
+                            <dt class="text-body-subtle">取貨門市</dt>
+                            <dd class="text-body wrap-anywhere">
+                                {{ order.pickup_store }}
+                            </dd>
+                        {% else %}
+                            <dt class="text-body-subtle">收件地址</dt>
+                            <dd class="text-body wrap-anywhere">
+                                {{ order.address }}
+                            </dd>
+                        {% endif %}
+                    </dl>
+                {% else %}
+                    <p class="mt-4 text-base text-body-subtle">訂單已結束，收件資訊不再顯示。</p>
+                {% endif %}
+            </section>
+        </div>
+    </div>
+    {% if not is_buyer and order.status == "待出貨" %}
+        {# 確認對話框（Sprint 5 設計稿 10）：用 Flowbite Modal，Esc、「返回」和關閉按鈕都能關閉。 #}
+        <div id="ship-modal"
+             tabindex="-1"
+             aria-hidden="true"
+             aria-labelledby="ship-modal-title"
+             aria-describedby="ship-modal-desc"
+             class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+            <div class="w-full max-w-md rounded-base border border-default bg-neutral-primary p-6 shadow-lg">
+                <div class="flex items-start justify-between gap-4">
+                    <h2 id="ship-modal-title" class="text-xl font-bold text-heading">標記出貨</h2>
+                    <button type="button"
+                            class="-me-2 -mt-2 inline-flex size-11 shrink-0 items-center justify-center rounded-base text-body hover:bg-neutral-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                            aria-label="關閉"
+                            data-modal-hide="ship-modal">
+                        <svg class="size-5"
+                             aria-hidden="true"
+                             xmlns="http://www.w3.org/2000/svg"
+                             width="24"
+                             height="24"
+                             fill="none"
+                             viewBox="0 0 24 24">
+                            <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18 17.94 6M18 18 6.06 6" />
+                        </svg>
+                    </button>
+                </div>
+                <p id="ship-modal-desc"
+                   class="mt-4 text-base leading-body text-pretty text-body">
+                    確定已經寄出《{{ order.listing.book.title }}》了嗎？標記後訂單會變成「運送中」並產生託運單號，不能復原。
+                </p>
+                <form method="post"
+                      action="{% url 'orders:ship' order.pk %}"
+                      class="mt-6 flex flex-col gap-3">
+                    {% csrf_token %}
+                    <button type="submit"
+                            class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none border-transparent bg-brand text-white hover:bg-brand-strong w-full">標記出貨</button>
+                    <button type="button"
+                            class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none border-default-medium bg-neutral-primary text-heading hover:bg-neutral-tertiary w-full"
+                            data-modal-hide="ship-modal"
+                            data-ship-modal-focus>返回</button>
+                </form>
+            </div>
+        </div>
+    {% endif %}
+    {% if notice.level_tag == "success" %}
+        {% include "includes/toast.html" with message=notice %}
+    {% endif %}
+{% endblock %}
+{% block scripts %}
+    <script src="{% static 'js/toast.js' %}" defer></script>
+    {% if not is_buyer and order.status == "待出貨" %}
+        <script src="{% static 'orders/ship-modal.js' %}" defer></script>
+    {% endif %}
+{% endblock %}

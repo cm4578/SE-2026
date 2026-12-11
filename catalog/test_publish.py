@@ -64,6 +64,17 @@ class PublishTests(TestCase):
             self.assertNotContains(response, 'name="title"')
         self.assertFalse(Listing.objects.exists())
 
+    def test_seller_eligibility_comes_from_accounts(self):
+        # 帳號的 Email 已驗證，但帳號模組判斷不能賣書時，仍然不能發布。
+        isbn_url = reverse("catalog:isbn_match")
+        with patch.object(get_user_model(), "can_sell", return_value=False):
+            for response in [self.client.get(self.url), self.publish()]:
+                self.assertTemplateUsed(response, "catalog/unverified.html")
+                self.assertNotContains(response, 'name="title"')
+            response = self.client.get(isbn_url, {"isbn": "080442957X"})
+            self.assertEqual(response.status_code, 403)
+        self.assertFalse(Listing.objects.exists())
+
     def test_publish_one_copy(self):
         response = self.publish()
         listing = Listing.objects.get()

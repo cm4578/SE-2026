@@ -86,8 +86,13 @@ class ListingDetailTests(TestCase):
 
     def test_order_entry_by_account(self):
         unverified = get_user_model().objects.create_user("unverified@example.test")
+        self.client.force_login(self.buyer)
+        checkout = re.escape(reverse("orders:create", args=[self.listing.pk]))
+        self.assertRegex(
+            self.client.get(self.url).content.decode(),
+            rf'<a href="{checkout}"[^>]*>下單</a>',
+        )
         for user, reason in (
-            (self.buyer, ""),
             (self.seller, "這是你的刊登"),
             (unverified, "驗證 Email 後才能下單"),
         ):
