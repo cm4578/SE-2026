@@ -2,14 +2,26 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.http import (
+    require_GET,
+    require_http_methods,
+    require_POST,
+)
 
 from accounts.models import RecipientInfo
 from catalog.models import Listing
+from config.notices import pop_notice
 
 from .forms import OrderForm
 from .models import Order
-from .services import ListingUnavailable, OrderRejected, place_order
+from .services import (
+    ListingUnavailable,
+    NotOrderSeller,
+    OrderNotPendingShipment,
+    OrderRejected,
+    place_order,
+    ship_order,
+)
 
 # 個人檔案的收件資訊欄位，名稱和下單表單相同（F1）。
 RECIPIENT_FIELDS = ("recipient_name", "phone", "pickup_store", "address")
@@ -75,24 +87,13 @@ def order_create(request, listing_pk):
     )
 
 
-def pop_notice(request, tag: str):
-    """取出這個頁面的提示，其他頁面的提示放回去，留給它們自己的頁面顯示。"""
-    notice = None
-    for message in messages.get_messages(request):
-        if message.extra_tags == tag:
-            notice = message
-        else:
-            messages.add_message(
-                request, message.level, message.message, extra_tags=message.extra_tags
-            )
-    return notice
-
-
 @login_required
 @require_GET
 def order_detail(request, pk):
     order = get_object_or_404(
-        Order.objects.select_related("listing__book", "listing__seller", "buyer"),
+        Order.objects.select_related(
+            "listing__book", "listing__seller", "buyer", "shipment"
+        ),
         pk=pk,
     )
     is_buyer = request.user.pk == order.buyer_id
@@ -105,6 +106,25 @@ def order_detail(request, pk):
             "order": order,
             "is_buyer": is_buyer,
             "photo": order.listing.photos.first(),
+            "shipment": getattr(order, "shipment", None),
             "notice": pop_notice(request, order_notice_tag(order.pk)),
         },
     )
+
+
+@login_required
+@require_POST
+def order_ship(request, pk):
+    order = get_object_or_404(Order.objects.select_related("listing"), pk=pk)
+    tag = order_notice_tag(order.pk)
+    try:
+        ship_order(order, request.user)
+    except NotOrderSeller:
+        raise Http404 from None
+    except OrderNotPendingShipment:
+        messages.error(
+            request, "這筆訂單已經不是「待出貨」，無法標記出貨。", extra_tags=tag
+        )
+    else:
+        messages.success(request, "已標記出貨", extra_tags=tag)
+    return redirect("orders:detail", pk=order.pk)
