@@ -104,7 +104,7 @@
             </div>
         {% endif %}
     {% else %}
-        <p class="mt-8 text-base text-body">目前還沒有訂單</p>
+        <p class="mt-8 text-base text-body">{% if status %}沒有這個狀態的訂單{% else %}目前還沒有訂單{% endif %}</p>
         <p class="mt-4">
             <a href="{% url 'catalog:home' %}"
                class="rounded-xs font-medium text-fg-brand underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">看最新刊登</a>

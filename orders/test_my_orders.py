@@ -159,6 +159,18 @@ class MyOrdersListTests(MyOrdersTestData):
         response = self.client.get(MY_ORDERS)
 
         self.assertContains(response, "目前還沒有訂單")
+        self.assertNotContains(response, "沒有這個狀態的訂單")
+        self.assertContains(response, f'href="{reverse("catalog:home")}"')
+        self.assertContains(response, "看最新刊登")
+
+    def test_empty_filter_state(self):
+        self.create_order("待出貨的", 1, seller=self.other, buyer=self.me)
+        self.client.force_login(self.me)
+
+        response = self.client.get(MY_ORDERS, {"status": "已取消"})
+
+        self.assertContains(response, "沒有這個狀態的訂單")
+        self.assertNotContains(response, "目前還沒有訂單")
         self.assertContains(response, f'href="{reverse("catalog:home")}"')
         self.assertContains(response, "看最新刊登")
 
