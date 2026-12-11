@@ -13,6 +13,7 @@
         {% url 'accounts:login' as login_url %}
         {% url 'accounts:logout' as logout_url %}
         {% url 'catalog:listing_create' as publish_url %}
+        {% url 'orders:list' as my_orders_url %}
         {% url 'accounts:profile' as profile_url %}
         <nav class="bg-brand" aria-label="主要導覽">
             {% block nav %}
@@ -25,6 +26,13 @@
                                     <li class="flex">
                                         <a href="{{ publish_url }}"
                                            class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-colors duration-150 motion-reduce:transition-none border-transparent bg-white text-fg-brand hover:bg-brand-softer">發布刊登</a>
+                                    </li>
+                                {% endif %}
+                                {% if my_orders_url %}
+                                    <li class="flex">
+                                        <a href="{{ my_orders_url }}"
+                                           class="rounded-xs font-medium text-white underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white {% if nav_current == 'orders' %}underline decoration-2 underline-offset-8{% endif %}"
+                                           {% if nav_current == "orders" %}aria-current="page"{% endif %}>我的訂單</a>
                                     </li>
                                 {% endif %}
                                 {# 暱稱選單（Sprint 5 設計稿 00、Q92），用 Flowbite Dropdown。 #}
@@ -127,6 +135,13 @@
                                 <li>
                                     <a href="{{ publish_url }}"
                                        class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white transition-colors duration-150 motion-reduce:transition-none border-transparent bg-white text-fg-brand hover:bg-brand-softer w-full">發布刊登</a>
+                                </li>
+                            {% endif %}
+                            {% if my_orders_url %}
+                                <li>
+                                    <a href="{{ my_orders_url }}"
+                                       class="flex h-11 items-center rounded-xs font-medium text-white underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                                       {% if nav_current == "orders" %}aria-current="page"{% endif %}>我的訂單</a>
                                 </li>
                             {% endif %}
                             {% if profile_url %}

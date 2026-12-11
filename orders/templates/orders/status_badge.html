@@ -1,0 +1,4 @@
+{% comment %}
+    訂單狀態標籤（Sprint 5 設計稿 README「訂單狀態標籤」）。status：訂單狀態。
+{% endcomment %}
+<span class="inline-flex shrink-0 items-center whitespace-nowrap rounded-base px-2 py-1 text-sm font-medium {% if status == '爭議處理中' %}bg-danger-soft text-fg-danger-strong{% elif status == '訂單完成' %}bg-neutral-tertiary text-heading{% elif status == '已取消' %}bg-neutral-tertiary text-body-subtle{% else %}bg-brand-softer text-fg-brand{% endif %}">{{ status }}</span>
