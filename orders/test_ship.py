@@ -111,6 +111,8 @@ class ShipViewTests(ShipTestData):
             "確定已經寄出《資料結構導論》了嗎？標記後訂單會變成「運送中」並產生託運單號，不能復原。",
         )
         self.assertContains(response, "返回")
+        self.assertContains(response, 'data-modal-toggle="ship-modal"')
+        self.assertNotContains(response, "orders/ship.js")
 
     def test_buyer_has_no_ship_button(self):
         self.client.force_login(self.buyer)
@@ -128,7 +130,11 @@ class ShipViewTests(ShipTestData):
         self.assertRedirects(response, self.detail_url)
         shipment = Shipment.objects.get()
         self.assertContains(response, "data-toast")
-        self.assertContains(response, "已標記出貨")
+        self.assertContains(
+            response,
+            '<p class="text-base font-medium text-heading">已標記出貨</p>',
+            html=True,
+        )
         self.assertContains(response, "已標記出貨，書正在寄送。")
         self.assertContains(response, "物流狀態")
         self.assertContains(response, shipment.tracking_number)
