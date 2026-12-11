@@ -93,11 +93,32 @@ class AdminAccessTests(TestCase):
         self.assertEqual(target.nickname, "小林的書櫃")
         self.assertTrue(target.is_active)
 
-    def test_member_cannot_log_in_through_admin_login(self):
-        member = create_member(is_staff=True)
-        response = self.client.post(
+    def log_in_through_admin(self, user):
+        return self.client.post(
             ADMIN_LOGIN,
-            {"username": member.email, "password": "s3cret-pass", "next": ADMIN_INDEX},
+            {"username": user.email, "password": "s3cret-pass", "next": ADMIN_INDEX},
             follow=True,
         )
+
+    def test_staff_without_superuser_cannot_log_in_through_admin_login(self):
+        """後台登入表單也用 is_admin() 判斷，不建立登入狀態並顯示錯誤。"""
+        response = self.log_in_through_admin(create_member(is_staff=True))
+
         self.assertEqual(response.request["PATH_INFO"], ADMIN_LOGIN)
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertTrue(response.context["form"].errors)
+
+    def test_inactive_admin_cannot_log_in_through_admin_login(self):
+        admin = create_admin()
+        User.objects.filter(pk=admin.pk).update(is_active=False)
+
+        response = self.log_in_through_admin(admin)
+
+        self.assertEqual(response.request["PATH_INFO"], ADMIN_LOGIN)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_admin_can_log_in_through_admin_login(self):
+        response = self.log_in_through_admin(create_admin())
+
+        self.assertEqual(response.request["PATH_INFO"], ADMIN_INDEX)
+        self.assertEqual(response.status_code, 200)
