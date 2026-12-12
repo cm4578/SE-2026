@@ -172,9 +172,9 @@ def order_list(request):
 @login_required
 @require_POST
 def order_ship(request, pk):
-    order = get_object_or_404(Order.objects.select_related("listing"), pk=pk)
-    tag = order_notice_tag(order.pk)
+    tag = order_notice_tag(pk)
     try:
+        order = get_object_or_404(Order.objects.select_related("listing"), pk=pk)
         ship_order(order, request.user)
     except NotOrderSeller:
         raise Http404 from None
@@ -182,9 +182,11 @@ def order_ship(request, pk):
         messages.error(
             request, "這筆訂單已經不是「待出貨」，無法標記出貨。", extra_tags=tag
         )
+    except DatabaseError:
+        messages.error(request, "標記出貨失敗，請稍後再試。", extra_tags=tag)
     else:
         messages.success(request, "已標記出貨", extra_tags=tag)
-    return redirect("orders:detail", pk=order.pk)
+    return redirect("orders:detail", pk=pk)
 
 
 def redirect_cancel_not_pending(request, pk):

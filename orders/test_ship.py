@@ -1,3 +1,6 @@
+from unittest.mock import patch
+
+from django.db import DatabaseError
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -172,6 +175,19 @@ class ShipViewTests(ShipTestData):
         self.assertContains(response, SHIP_FAILED)
         self.assertNotContains(response, "data-toast")
         self.assertEqual(Shipment.objects.count(), 1)
+
+    def test_ship_database_error_shows_alert(self):
+        self.client.force_login(self.seller)
+
+        with patch("orders.views.ship_order", side_effect=DatabaseError):
+            response = self.client.post(self.ship_url, follow=True)
+
+        self.assertRedirects(response, self.detail_url)
+        self.assertContains(response, "標記出貨失敗，請稍後再試。")
+        self.assertNotContains(response, "data-toast")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.PENDING_SHIPMENT)
+        self.assertFalse(Shipment.objects.exists())
 
     def test_alert_is_shown_once(self):
         ship_order(self.order, self.seller)
