@@ -23,7 +23,11 @@ PAYMENT = [("bank", "銀行轉帳"), ("electronic", "電子支付轉帳")]
 
 
 class Category(models.Model):
-    name = models.CharField(max_length=100, unique=True)
+    name = models.CharField("分類名稱", max_length=100, unique=True)
+
+    class Meta:
+        verbose_name = "書籍分類"
+        verbose_name_plural = "書籍分類"
 
     def __str__(self):
         return self.name
