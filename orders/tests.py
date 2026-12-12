@@ -143,6 +143,87 @@ class OrderFormTests(OrderTestData):
 
 
 class PlaceOrderTests(OrderTestData):
+    def test_public_query_hides_pending_seller_in_search_and_filters(self):
+        book = self.listing.book
+        matches = Listing.objects.filter(
+            Listing.PUBLIC,
+            book__title__icontains=book.title,
+            book__category=book.category,
+            price__lte=self.listing.price,
+        )
+        self.assertTrue(matches.exists())
+        self.client.force_login(self.seller)
+        self.client.post(reverse("accounts:request_deletion"))
+        self.assertFalse(matches.exists())
+        self.seller.refresh_from_db()
+        self.client.post(
+            reverse(
+                "accounts:withdraw_deletion", args=[self.seller.deletion_request_id]
+            )
+        )
+        self.assertTrue(matches.exists())
+
+    def test_withdrawal_preserves_non_public_statuses(self):
+        statuses = ["交易中", "已售出", "已下架"]
+        listings = [create_listing(self.seller, status=s) for s in statuses]
+        self.client.force_login(self.seller)
+        self.client.post(reverse("accounts:request_deletion"))
+        self.seller.refresh_from_db()
+        self.client.post(
+            reverse(
+                "accounts:withdraw_deletion", args=[self.seller.deletion_request_id]
+            )
+        )
+        self.assertEqual(list(Listing.objects.filter(Listing.PUBLIC)), [self.listing])
+        for listing, status in zip(listings, statuses, strict=True):
+            listing.refresh_from_db()
+            self.assertEqual(listing.status, status)
+
+    def test_hidden_listing_cannot_be_ordered_until_withdrawal(self):
+        self.client.force_login(self.seller)
+        self.client.post(reverse("accounts:request_deletion"))
+        self.seller.refresh_from_db()
+        self.client.force_login(self.buyer)
+        home = reverse("catalog:home")
+        detail = reverse("catalog:listing_detail", args=[self.listing.pk])
+        checkout = reverse("orders:create", args=[self.listing.pk])
+        for url in (home, detail, checkout):
+            with self.subTest(url=url):
+                self.assertNotContains(self.client.get(url), self.listing.book.title)
+        self.assertNotContains(self.client.post(checkout, {}), self.listing.book.title)
+        self.client.post(checkout, PICKUP)
+        self.assertFalse(Order.objects.exists())
+        with self.assertRaises(ListingUnavailable):
+            place_order(self.listing, self.buyer, self.order_data())
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, "上架中")
+
+        self.client.force_login(self.seller)
+        self.client.post(
+            reverse(
+                "accounts:withdraw_deletion", args=[self.seller.deletion_request_id]
+            )
+        )
+        self.client.force_login(self.buyer)
+        for url in (home, detail, checkout):
+            self.assertContains(self.client.get(url), self.listing.book.title)
+        self.client.post(checkout, PICKUP)
+        self.assertEqual(Order.objects.get().listing, self.listing)
+
+    def test_pending_buyer_cannot_submit_stale_checkout(self):
+        self.client.force_login(self.buyer)
+        url = reverse("orders:create", args=[self.listing.pk])
+        self.assertTemplateUsed(self.client.get(url), "orders/checkout.html")
+        self.client.post(reverse("accounts:request_deletion"))
+        with self.assertRaises(OrderRejected):
+            place_order(self.listing, self.buyer, self.order_data())
+        self.assertContains(
+            self.client.post(url, PICKUP, follow=True), "申請刪除帳號期間不能下單"
+        )
+        self.assertFalse(Order.objects.exists())
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, "上架中")
+
     def test_order_keeps_snapshot_and_reserves_listing(self):
         """驗收條件 3、6：成立「待出貨」訂單，保存本次資料，刊登變成「交易中」。"""
         order = place_order(self.listing, self.buyer, self.order_data())
