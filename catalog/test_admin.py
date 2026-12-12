@@ -1,5 +1,7 @@
+from unittest.mock import patch
 from uuid import uuid4
 
+from django.contrib.admin.models import LogEntry
 from django.test import TestCase
 from django.urls import reverse
 
@@ -115,6 +117,73 @@ class CategoryAdminTests(TestCase):
         self.client.post(url, {"name": "另一個名稱"})
         extra.refresh_from_db()
         self.assertEqual(extra.name, "額外分類")
+
+    def test_each_rename_records_actor_category_and_both_names(self):
+        for name in ("兒童讀物", "繪本"):
+            self.assertRedirects(
+                self.client.post(self.change_url, {"name": name}), self.list_url
+            )
+
+        logs = AdminLog.objects.order_by("pk")
+        self.assertEqual(
+            list(logs.values_list("before_state", "after_state")),
+            [("童書", "兒童讀物"), ("兒童讀物", "繪本")],
+        )
+        for log in logs:
+            self.assertEqual(log.actor_id, self.admin.pk)
+            self.assertEqual(log.actor_account, self.admin.email)
+            self.assertEqual(log.action, "編輯分類")
+            self.assertEqual(log.target_type, "分類")
+            self.assertEqual(log.target_id, self.category.pk)
+            self.assertEqual(log.result, "成功")
+
+    def test_rename_writes_one_django_log_entry_for_category_and_admin(self):
+        response = self.client.post(self.change_url, {"name": "兒童讀物"})
+
+        self.assertRedirects(response, self.list_url)
+        self.assertEqual(LogEntry.objects.count(), 1)
+        entry = LogEntry.objects.get()
+        self.assertTrue(entry.is_change())
+        self.assertEqual(entry.user_id, self.admin.pk)
+        self.assertEqual(entry.get_edited_object(), self.category)
+
+    def test_unchanged_name_records_nothing(self):
+        response = self.client.post(self.change_url, {"name": "  童書  "})
+
+        self.assertRedirects(response, self.list_url)
+        self.assertFalse(AdminLog.objects.exists())
+        self.assertFalse(LogEntry.objects.exists())
+
+    def test_rename_rolls_back_when_log_fails(self):
+        with patch(
+            "catalog.admin.record_admin_action",
+            side_effect=RuntimeError("紀錄寫入失敗"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "紀錄寫入失敗"):
+                self.client.post(self.change_url, {"name": "兒童讀物"})
+
+        self.category.refresh_from_db()
+        self.assertEqual(self.category.name, "童書")
+        self.assertFalse(AdminLog.objects.exists())
+        self.assertFalse(LogEntry.objects.exists())
+
+    def test_response_failure_rolls_back_rename_and_both_logs(self):
+        def fail_after_logs(request, obj):
+            self.assertEqual(Category.objects.get(pk=obj.pk).name, "兒童讀物")
+            self.assertEqual(AdminLog.objects.count(), 1)
+            self.assertEqual(LogEntry.objects.count(), 1)
+            raise RuntimeError("產生回應失敗")
+
+        with patch(
+            "catalog.admin.CategoryAdmin.response_change", side_effect=fail_after_logs
+        ):
+            with self.assertRaisesRegex(RuntimeError, "產生回應失敗"):
+                self.client.post(self.change_url, {"name": "兒童讀物"})
+
+        self.category.refresh_from_db()
+        self.assertEqual(self.category.name, "童書")
+        self.assertFalse(AdminLog.objects.exists())
+        self.assertFalse(LogEntry.objects.exists())
 
     def test_invalid_name_preserves_category_and_records_nothing(self):
         for name in ("   ", "其他", "字" * 101):
