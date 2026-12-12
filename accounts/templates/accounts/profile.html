@@ -79,9 +79,6 @@
                 </button>
             </div>
         </form>
-        {% if notice %}
-            {% include "includes/toast.html" with message=notice.message %}
-        {% endif %}
     {% else %}
         <div class="flex items-start gap-3 rounded-base p-4 bg-neutral-tertiary text-heading mt-6 max-w-160"
              role="status">
@@ -119,6 +116,34 @@
                 </dd>
             </dl>
         </section>
+    {% endif %}
+    <section class="mt-12 flex flex-col gap-4 border-t border-default pt-8 lg:grid lg:grid-cols-[1fr_2fr] lg:gap-12 lg:pt-12"
+             aria-labelledby="deletion-title">
+        <h2 id="deletion-title" class="text-xl font-bold text-heading">刪除帳號</h2>
+        <div>
+            {% if user.deletion_request_id %}
+                <p class="font-medium text-heading">已送出刪除帳號申請，等待管理員處理。</p>
+            {% endif %}
+            <p class="mt-2 text-base text-pretty">申請期間仍可處理既有訂單與爭議。你可以照常登入，但不能下單或發布刊登。上架中的刊登會暫時隱藏。</p>
+            <p class="mt-2 text-sm text-pretty text-body-subtle">管理員會等訂單與爭議都結束後才刪除帳號。刪除前可以撤回申請。</p>
+            {% if user.deletion_request_id %}
+                <form method="post"
+                      action="{% url 'accounts:withdraw_deletion' user.deletion_request_id %}">
+                    {% csrf_token %}
+                    <button type="submit"
+                            class="mt-4 inline-flex h-11 w-full items-center justify-center rounded-base bg-brand px-4 font-medium text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand lg:w-40">撤回刪除申請</button>
+                </form>
+            {% else %}
+                <form method="post" action="{% url 'accounts:request_deletion' %}">
+                    {% csrf_token %}
+                    <button type="submit"
+                            class="mt-4 inline-flex h-11 w-full items-center justify-center rounded-base border border-default-medium px-4 font-medium text-fg-danger-strong hover:bg-danger-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand lg:w-40">申請刪除帳號</button>
+                </form>
+            {% endif %}
+        </div>
+    </section>
+    {% if notice %}
+        {% include "includes/toast.html" with message=notice.message %}
     {% endif %}
 {% endblock %}
 {% block scripts %}

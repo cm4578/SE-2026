@@ -58,6 +58,9 @@ class User(AbstractUser):
     nickname = models.CharField("暱稱", max_length=20)
     # 不能用 is_active 表示：未驗證的帳號也要能登入（#12 驗收條件 1）。
     email_verified = models.BooleanField("Email 已驗證", default=False)
+    # 撤回後再申請會拿到新編號，避免舊的確認頁處理到新申請。
+    deletion_request_id = models.UUIDField("刪除申請編號", null=True, editable=False)
+    is_deleted = models.BooleanField("已刪除", default=False, editable=False)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
