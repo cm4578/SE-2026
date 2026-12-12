@@ -16,6 +16,21 @@ class DeletionRequestTests(TestCase):
             self.assertContains(page, "也可以編輯或下架自己的刊登")
             self.assertContains(page, "不能下單、發布新刊登或重新上架")
 
+    def test_request_needs_expanding_before_confirm(self):
+        self.client.force_login(create_user("reader@example.test"))
+        profile = reverse("accounts:profile")
+        before = self.client.get(profile)
+        self.assertContains(before, "<summary", count=1)
+        self.assertContains(before, "確認申請刪除帳號")
+        self.assertNotContains(before, "撤回刪除申請")
+
+        self.client.post(reverse("accounts:request_deletion"))
+
+        after = self.client.get(profile)
+        self.assertNotContains(after, "<summary")
+        self.assertNotContains(after, "確認申請刪除帳號")
+        self.assertContains(after, "撤回刪除申請")
+
     def test_seller_can_request_deletion_during_dispute(self):
         seller = create_user("seller@example.test")
         listing = create_listing(seller, status="交易中")

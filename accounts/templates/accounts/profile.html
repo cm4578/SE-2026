@@ -123,10 +123,7 @@
         <div>
             {% if user.deletion_request_id %}
                 <p class="font-medium text-heading">已送出刪除帳號申請，等待管理員處理。</p>
-            {% endif %}
-            <p class="mt-2 text-base text-pretty">申請期間仍可處理既有訂單與爭議，也可以編輯或下架自己的刊登。你可以照常登入，但不能下單、發布新刊登或重新上架。上架中的刊登會暫時隱藏。</p>
-            <p class="mt-2 text-sm text-pretty text-body-subtle">管理員會等訂單與爭議都結束後才刪除帳號。刪除前可以撤回申請。</p>
-            {% if user.deletion_request_id %}
+                {% include "accounts/deletion_notes.html" %}
                 <form method="post"
                       action="{% url 'accounts:withdraw_deletion' user.deletion_request_id %}">
                     {% csrf_token %}
@@ -134,11 +131,26 @@
                             class="mt-4 inline-flex h-11 w-full items-center justify-center rounded-base bg-brand px-4 font-medium text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand lg:w-40">撤回刪除申請</button>
                 </form>
             {% else %}
-                <form method="post" action="{% url 'accounts:request_deletion' %}">
-                    {% csrf_token %}
-                    <button type="submit"
-                            class="mt-4 inline-flex h-11 w-full items-center justify-center rounded-base border border-default-medium px-4 font-medium text-fg-danger-strong hover:bg-danger-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand lg:w-40">申請刪除帳號</button>
-                </form>
+                <details class="group">
+                    <summary class="inline-flex h-11 w-full cursor-pointer list-none items-center justify-center gap-2 rounded-base border border-default-medium px-4 font-medium text-fg-danger-strong hover:bg-danger-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand lg:w-48">
+                        申請刪除帳號
+                        <svg class="size-4 group-open:rotate-180"
+                             aria-hidden="true"
+                             xmlns="http://www.w3.org/2000/svg"
+                             fill="none"
+                             viewBox="0 0 24 24">
+                            <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m5 9 7 7 7-7" />
+                        </svg>
+                    </summary>
+                    <div class="mt-4">
+                        {% include "accounts/deletion_notes.html" %}
+                        <form method="post" action="{% url 'accounts:request_deletion' %}">
+                            {% csrf_token %}
+                            <button type="submit"
+                                    class="mt-4 inline-flex h-11 w-full items-center justify-center whitespace-nowrap rounded-base border border-default-medium px-4 font-medium text-fg-danger-strong hover:bg-danger-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand lg:w-48">確認申請刪除帳號</button>
+                        </form>
+                    </div>
+                </details>
             {% endif %}
         </div>
     </section>
