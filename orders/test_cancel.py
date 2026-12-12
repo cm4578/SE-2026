@@ -1,3 +1,8 @@
+from unittest.mock import patch
+
+from django.core import mail
+from django.db import DatabaseError
+from django.urls import reverse
 from django.utils import timezone
 
 from . import services
@@ -121,3 +126,155 @@ class CancelOrderTests(OrderTestData):
                     place_order(self.listing, user, self.order_data())
         self.listing.refresh_from_db()
         self.assertEqual(self.listing.status, "上架中")
+
+
+class CancelViewTests(OrderTestData):
+    def setUp(self):
+        self.order = place_order(self.listing, self.buyer, self.order_data())
+        self.detail_url = reverse("orders:detail", args=[self.order.pk])
+        self.cancel_url = reverse("orders:cancel", args=[self.order.pk])
+
+    def test_only_parties_can_post_cancellation(self):
+        data = {"reason": "取消交易"}
+        login = reverse("accounts:login")
+        self.assertRedirects(
+            self.client.post(self.cancel_url, data),
+            f"{login}?next={self.cancel_url}",
+            fetch_redirect_response=False,
+        )
+        self.client.force_login(create_user("other@example.test"))
+        self.assertEqual(self.client.post(self.cancel_url, data).status_code, 404)
+        self.client.force_login(self.buyer)
+        self.assertEqual(self.client.get(self.cancel_url).status_code, 405)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.PENDING_SHIPMENT)
+
+        response = self.client.post(
+            self.cancel_url, {**data, "cancelled_by": "系統"}, follow=True
+        )
+        self.assertRedirects(response, self.detail_url)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.cancelled_by, "買家")
+        self.assertEqual(mail.outbox, [])
+
+    def test_missing_or_blank_reason_shows_error(self):
+        for user in (self.buyer, self.seller):
+            self.client.force_login(user)
+            for data in ({}, {"reason": ""}, {"reason": " 　\t\n"}):
+                with self.subTest(user=user, data=data):
+                    response = self.client.post(self.cancel_url, data, follow=True)
+                    self.assertContains(response, "請填寫取消原因")
+                    self.assertNotContains(response, "data-toast")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.PENDING_SHIPMENT)
+
+    def test_stale_blank_cancel_redirects_with_status_error(self):
+        shipment = services.ship_order(self.order, self.seller)
+        data = {"reason": "　 "}
+        self.client.force_login(create_user("other@example.test"))
+        self.assertEqual(self.client.post(self.cancel_url, data).status_code, 404)
+        self.client.force_login(self.buyer)
+
+        response = self.client.post(self.cancel_url, data, follow=True)
+
+        self.assertRedirects(response, self.detail_url)
+        self.assertContains(response, "這筆訂單已經不是「待出貨」，無法取消訂單。")
+        self.assertContains(response, shipment.tracking_number)
+        self.assertNotContains(response, "請填寫取消原因")
+        self.assertNotContains(response, self.cancel_url)
+        self.assertNotContains(response, "data-toast")
+
+    def test_stale_cancel_shows_current_shipment(self):
+        shipment = services.ship_order(self.order, self.seller)
+        self.client.force_login(self.buyer)
+
+        response = self.client.post(
+            self.cancel_url, {"reason": "買錯版本"}, follow=True
+        )
+
+        self.assertContains(response, "這筆訂單已經不是「待出貨」，無法取消訂單。")
+        self.assertContains(response, shipment.tracking_number)
+        self.assertNotContains(response, self.cancel_url)
+        self.assertNotContains(response, "data-toast")
+
+    def test_cancel_database_error_rolls_back_and_shows_alert(self):
+        self.client.force_login(self.buyer)
+
+        def fail_release(**kwargs):
+            self.order.refresh_from_db()
+            self.assertEqual(self.order.status, Order.Status.CANCELLED)
+            self.assertEqual(self.order.cancelled_by, "買家")
+            self.assertEqual(self.order.cancellation_reason, "買錯版本")
+            self.assertIsNotNone(self.order.cancelled_at)
+            raise DatabaseError
+
+        with patch("orders.services.Listing.objects.filter") as listings:
+            listings.return_value.update.side_effect = fail_release
+            response = self.client.post(self.cancel_url, {"reason": "買錯版本"})
+
+        self.assertRedirects(response, self.detail_url, fetch_redirect_response=False)
+        detail = self.client.get(self.detail_url)
+        self.assertContains(detail, "取消訂單失敗，請稍後再試。")
+        self.assertNotContains(detail, "data-toast")
+        self.order.refresh_from_db()
+        self.listing.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.PENDING_SHIPMENT)
+        self.assertEqual(self.order.cancelled_by, "")
+        self.assertEqual(self.order.cancellation_reason, "")
+        self.assertIsNone(self.order.cancelled_at)
+        self.assertEqual(self.listing.status, "交易中")
+
+    def test_release_failure_shows_error_without_success_toast(self):
+        self.listing.status = "已下架"
+        self.listing.save(update_fields=["status"])
+        self.client.force_login(self.seller)
+
+        response = self.client.post(
+            self.cancel_url, {"reason": "書本破損"}, follow=True
+        )
+
+        self.assertContains(response, "取消訂單失敗")
+        self.assertNotContains(response, "data-toast")
+
+    def test_both_parties_see_cancel_form_only_while_pending(self):
+        for user in (self.buyer, self.seller):
+            self.client.force_login(user)
+            with self.subTest(user=user):
+                response = self.client.get(self.detail_url)
+                self.assertContains(response, f'action="{self.cancel_url}"')
+                self.assertContains(response, "取消原因")
+                self.assertContains(response, 'name="reason"')
+                self.assertContains(response, "確認取消訂單")
+
+        services.ship_order(self.order, self.seller)
+        for user in (self.buyer, self.seller):
+            self.client.force_login(user)
+            self.assertNotContains(self.client.get(self.detail_url), self.cancel_url)
+
+    def test_both_parties_see_cancelled_order_and_details(self):
+        self.client.force_login(self.seller)
+        reason = "書本破損 <補充>"
+        response = self.client.post(self.cancel_url, {"reason": reason}, follow=True)
+        self.assertRedirects(response, self.detail_url)
+        self.assertContains(response, "已取消訂單")
+        self.order.refresh_from_db()
+        cancelled_at = timezone.localtime(self.order.cancelled_at)
+        for user in (self.buyer, self.seller):
+            with self.subTest(user=user):
+                self.client.force_login(user)
+                orders = self.client.get(reverse("orders:list"), {"status": "已取消"})
+                self.assertContains(orders, self.detail_url)
+                self.assertContains(orders, ">已取消</span>")
+                self.assertNotContains(orders, "書本破損")
+                detail = self.client.get(self.detail_url)
+                self.assertContains(detail, "取消方")
+                self.assertContains(
+                    detail, '<dd class="text-body">賣家</dd>', html=True
+                )
+                self.assertContains(detail, "書本破損 &lt;補充&gt;")
+                self.assertContains(detail, "取消時間")
+                self.assertContains(detail, cancelled_at.strftime("%Y/%m/%d %H:%M"))
+                self.assertNotContains(detail, self.cancel_url)
+                self.assertNotContains(detail, "標記出貨")
+                self.assertNotContains(detail, "data-toast")
+        self.assertEqual(mail.outbox, [])

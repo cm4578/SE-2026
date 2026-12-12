@@ -2,6 +2,7 @@ from math import ceil
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import DatabaseError
 from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -15,13 +16,16 @@ from accounts.models import RecipientInfo
 from catalog.models import Listing
 from config.notices import pop_notice
 
-from .forms import OrderForm
+from .forms import CancelOrderForm, OrderForm
 from .models import Order
 from .services import (
+    CancellationFailed,
     ListingUnavailable,
+    NotOrderParty,
     NotOrderSeller,
     OrderNotPendingShipment,
     OrderRejected,
+    cancel_order,
     place_order,
     ship_order,
     sync_shipments,
@@ -100,17 +104,24 @@ def my_orders(user):
 @login_required
 @require_GET
 def order_detail(request, pk):
+    return render_order_detail(request, pk, CancelOrderForm())
+
+
+def render_order_detail(request, pk, cancel_form):
     orders = my_orders(request.user).filter(pk=pk)
     sync_shipments(orders)
     order = get_object_or_404(
         orders.select_related("listing__book", "listing__seller", "buyer", "shipment")
     )
+    if cancel_form.errors and order.status != Order.Status.PENDING_SHIPMENT:
+        return redirect_cancel_not_pending(request, pk)
     return render(
         request,
         "orders/detail.html",
         {
             "order": order,
             "is_buyer": request.user.pk == order.buyer_id,
+            "cancel_form": cancel_form,
             "photo": order.listing.photos.first(),
             "shipment": getattr(order, "shipment", None),
             "notice": pop_notice(request, order_notice_tag(order.pk)),
@@ -174,3 +185,33 @@ def order_ship(request, pk):
     else:
         messages.success(request, "已標記出貨", extra_tags=tag)
     return redirect("orders:detail", pk=order.pk)
+
+
+def redirect_cancel_not_pending(request, pk):
+    messages.error(
+        request,
+        "這筆訂單已經不是「待出貨」，無法取消訂單。",
+        extra_tags=order_notice_tag(pk),
+    )
+    return redirect("orders:detail", pk=pk)
+
+
+@login_required
+@require_POST
+def order_cancel(request, pk):
+    form = CancelOrderForm(request.POST)
+    if not form.is_valid():
+        return render_order_detail(request, pk, form)
+    tag = order_notice_tag(pk)
+    try:
+        order = get_object_or_404(Order.objects.select_related("listing"), pk=pk)
+        cancel_order(order, request.user, form.cleaned_data["reason"])
+    except NotOrderParty:
+        raise Http404 from None
+    except OrderNotPendingShipment:
+        return redirect_cancel_not_pending(request, pk)
+    except (CancellationFailed, DatabaseError):
+        messages.error(request, "取消訂單失敗，請稍後再試。", extra_tags=tag)
+    else:
+        messages.success(request, "已取消訂單", extra_tags=tag)
+    return redirect("orders:detail", pk=pk)

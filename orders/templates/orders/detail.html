@@ -31,10 +31,48 @@
                             aria-describedby="ship-hint">標記出貨</button>
                     <p id="ship-hint" class="mt-2 text-sm text-pretty text-body-subtle">標記後訂單變成「運送中」，系統會自動產生託運單號。</p>
                 {% endif %}
+                <details class="group mt-6" {% if cancel_form.errors %}open{% endif %}>
+                    <summary class="flex h-11 cursor-pointer list-none items-center justify-center gap-2 rounded-base border border-default-medium bg-neutral-primary px-4 text-base font-medium text-heading hover:bg-neutral-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none">
+                        取消訂單
+                        <svg class="size-4 group-open:rotate-180"
+                             aria-hidden="true"
+                             xmlns="http://www.w3.org/2000/svg"
+                             fill="none"
+                             viewBox="0 0 24 24">
+                            <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m5 9 7 7 7-7" />
+                        </svg>
+                    </summary>
+                    <form method="post"
+                          action="{% url 'orders:cancel' order.pk %}"
+                          class="mt-4"
+                          novalidate>
+                        {% csrf_token %}
+                        {% include "includes/form_field.html" with field=cancel_form.reason type="text" autocomplete="off" %}
+                        <button type="submit"
+                                class="mt-4 inline-flex h-11 w-full items-center justify-center whitespace-nowrap rounded-base border border-transparent bg-brand px-4 text-base font-medium text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none">
+                            確認取消訂單
+                        </button>
+                    </form>
+                </details>
             {% elif order.status == "運送中" and not is_buyer %}
                 <p class="mt-3 text-base leading-body text-pretty text-body">已標記出貨，書正在寄送。</p>
             {% elif order.status == "訂單完成" and not is_buyer %}
                 <p class="mt-3 text-base leading-body text-pretty text-body">交易已完成。</p>
+            {% elif order.status == "已取消" and order.cancelled_by %}
+                <dl class="mt-4 grid grid-cols-[64px_1fr] gap-x-4 gap-y-3 text-base">
+                    <dt class="text-body-subtle">取消方</dt>
+                    <dd class="text-body">
+                        {{ order.get_cancelled_by_display }}
+                    </dd>
+                    <dt class="text-body-subtle">取消原因</dt>
+                    <dd class="text-body wrap-anywhere">
+                        {{ order.cancellation_reason }}
+                    </dd>
+                    <dt class="text-body-subtle">取消時間</dt>
+                    <dd class="text-body tabular-nums">
+                        {{ order.cancelled_at|date:"Y/m/d H:i" }}
+                    </dd>
+                </dl>
             {% endif %}
         </section>
         <div>

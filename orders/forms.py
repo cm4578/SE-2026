@@ -7,6 +7,12 @@ PHONE_ERROR = "手機號碼要是 09 開頭的 10 碼數字"
 SHIPPING_FIELDS = {"pickup": "pickup_store", "delivery": "address"}
 
 
+class CancelOrderForm(forms.Form):
+    reason = forms.CharField(
+        label="取消原因", error_messages={"required": "請填寫取消原因"}
+    )
+
+
 class OrderForm(forms.Form):
     shipping = forms.ChoiceField(
         label="物流方式",
