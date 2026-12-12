@@ -6,13 +6,14 @@ from orders.tests import PICKUP, create_listing, create_user
 
 
 class DeletionRequestTests(TestCase):
-    def test_profile_explains_order_and_dispute_access(self):
+    def test_profile_explains_order_access_and_trade_restrictions(self):
         self.client.force_login(create_user("reader@example.test"))
         profile = reverse("accounts:profile")
-        message = "申請期間仍可處理既有訂單與爭議"
-        self.assertContains(self.client.get(profile), message)
+        before = self.client.get(profile)
         self.client.post(reverse("accounts:request_deletion"))
-        self.assertContains(self.client.get(profile), message)
+        for page in (before, self.client.get(profile)):
+            self.assertContains(page, "申請期間仍可處理既有訂單與爭議")
+            self.assertContains(page, "不能下單、發布新刊登或重新上架")
 
     def test_seller_can_request_deletion_during_dispute(self):
         seller = create_user("seller@example.test")

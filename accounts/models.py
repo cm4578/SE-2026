@@ -13,6 +13,12 @@ from django.utils import timezone
 class UserManager(BaseUserManager):
     use_in_migrations = True
 
+    def eligible_sellers(self):
+        """供條件式更新在寫入當下檢查 can_sell() 的資格。"""
+        return self.filter(
+            email_verified=True, deletion_request_id=None, is_deleted=False
+        )
+
     @classmethod
     def normalize_email(cls, email: str | None) -> str:
         # Email 比對不分大小寫（PO 決定 Q70），整個 Email 轉成小寫後再存入或查詢。
@@ -92,11 +98,11 @@ class User(AbstractUser):
         )
 
     def can_sell(self) -> bool:
-        """回傳帳號能否發布新刊登。
+        """回傳帳號能否發布新刊登或重新上架。
 
         其他模組透過這個方法判斷賣家資格，不直接讀帳號欄位。
         目前由 can_trade() 檢查 Email 驗證、刪除申請及已刪除狀態（#14）。
-        新增停權（#29）等條件時，只需在帳號模組更新資格判斷。
+        新增停權（#29）等條件時，須同步更新 UserManager.eligible_sellers()。
         """
         return self.can_trade()
 

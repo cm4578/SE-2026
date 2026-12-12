@@ -12,6 +12,7 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from accounts.models import User
 from config.notices import pop_notice
 
 from .forms import EditListingForm, PublishForm, normalize_isbn
@@ -299,11 +300,16 @@ def change_status(request, pk, relist=False):
     if relist and not request.user.can_sell():
         messages.error(request, "目前無法重新上架。", extra_tags=tag)
         return redirect("catalog:listing_manage", pk=pk)
-    updated = Listing.objects.filter(
+    listings = Listing.objects.filter(
         pk=listing.pk, seller=request.user, status=current
-    ).update(status=target)
-    if updated:
+    )
+    if relist:
+        # 初次檢查後仍可能提出刪除申請，賣家資格須與刊登狀態一起比對。
+        listings = listings.filter(seller__in=User.objects.eligible_sellers())
+    if listings.update(status=target):
         messages.success(request, "已重新上架" if relist else "已下架", extra_tags=tag)
+    elif relist and listing.status == current:
+        messages.error(request, "目前無法重新上架。", extra_tags=tag)
     else:
         messages.error(request, "刊登狀態已變更，操作未完成。", extra_tags=tag)
     return redirect("catalog:listing_manage", pk=pk)
