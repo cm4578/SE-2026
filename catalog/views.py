@@ -5,7 +5,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -191,12 +191,26 @@ def isbn_match(request):
     return JsonResponse({"title": title})
 
 
-@require_GET
-def listing_detail(request, pk):
-    listing = get_object_or_404(
-        Listing.objects.select_related("book__category", "seller"), pk=pk
+def owned_listing(request, pk):
+    if not request.user.is_authenticated:
+        raise Http404
+    return get_object_or_404(
+        Listing.objects.select_related("book__category", "seller"),
+        pk=pk,
+        seller=request.user,
     )
-    if listing.status != "上架中":
+
+
+@never_cache
+@require_GET
+def listing_detail(request, pk, managing=False):
+    if managing:
+        listing = owned_listing(request, pk)
+    else:
+        listing = get_object_or_404(
+            Listing.objects.select_related("book__category", "seller"), pk=pk
+        )
+    if not managing and listing.status != "上架中":
         return render(request, "catalog/unavailable.html")
     # 回應遺失時，首次成功提示可能還在佇列，只顯示這筆刊登最近一次的結果。
     notice = (
@@ -209,6 +223,8 @@ def listing_detail(request, pk):
         "catalog/listing_detail.html",
         {
             "listing": listing,
+            "managing": managing,
+            "nav_current": "listings" if managing else None,
             "notice": notice,
             "photos": list(listing.photos.all()),
             "description": CONDITION_GRADES[listing.condition][1],
@@ -219,4 +235,21 @@ def listing_detail(request, pk):
                 label for key, label in PAYMENT if key in listing.payment
             ),
         },
+    )
+
+
+@never_cache
+@login_required
+@require_GET
+def my_listings(request):
+    listings = (
+        Listing.objects.filter(seller=request.user)
+        .select_related("book")
+        .prefetch_related("photos")
+        .order_by("-published_at", "-pk")
+    )
+    return render(
+        request,
+        "catalog/my_listings.html",
+        {"listings": listings, "nav_current": "listings"},
     )

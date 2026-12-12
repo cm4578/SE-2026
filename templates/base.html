@@ -13,6 +13,7 @@
         {% url 'accounts:login' as login_url %}
         {% url 'accounts:logout' as logout_url %}
         {% url 'catalog:listing_create' as publish_url %}
+        {% url 'catalog:my_listings' as my_listings_url %}
         {% url 'orders:list' as my_orders_url %}
         {% url 'accounts:profile' as profile_url %}
         <nav class="bg-brand" aria-label="主要導覽">
@@ -60,6 +61,13 @@
                                         <div id="user-menu"
                                              class="hidden absolute end-0 top-full z-10 mt-2 w-44 rounded-base border border-default bg-neutral-primary py-2 shadow-lg">
                                             <ul class="flex flex-col" aria-labelledby="user-menu-button">
+                                                {% if my_listings_url %}
+                                                    <li>
+                                                        <a href="{{ my_listings_url }}"
+                                                           class="flex h-11 w-full items-center px-4 text-base text-heading hover:bg-neutral-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                                                           {% if nav_current == "listings" %}aria-current="page"{% endif %}>我的刊登</a>
+                                                    </li>
+                                                {% endif %}
                                                 {% if profile_url %}
                                                     <li>
                                                         <a href="{{ profile_url }}"
@@ -142,6 +150,13 @@
                                     <a href="{{ my_orders_url }}"
                                        class="flex h-11 items-center rounded-xs font-medium text-white underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                                        {% if nav_current == "orders" %}aria-current="page"{% endif %}>我的訂單</a>
+                                </li>
+                            {% endif %}
+                            {% if my_listings_url %}
+                                <li>
+                                    <a href="{{ my_listings_url }}"
+                                       class="flex h-11 items-center rounded-xs font-medium text-white underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                                       {% if nav_current == "listings" %}aria-current="page"{% endif %}>我的刊登</a>
                                 </li>
                             {% endif %}
                             {% if profile_url %}
