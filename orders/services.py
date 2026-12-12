@@ -5,6 +5,7 @@ from django.db import transaction
 from django.db.models import F, Q, QuerySet
 from django.utils import timezone
 
+from accounts.models import User
 from catalog.models import Listing
 
 from .models import Order, Shipment
@@ -13,11 +14,11 @@ RECIPIENT_FIELDS = ("recipient_name", "phone", "pickup_store", "address")
 
 
 class OrderRejected(Exception):
-    """這個帳號不能為這筆刊登下單（自己的刊登或 Email 未驗證）。"""
+    """這個帳號不能為這筆刊登下單。"""
 
 
 class ListingUnavailable(Exception):
-    """刊登已經不是「上架中」，訂單不成立。"""
+    """刊登已不開放購買，訂單不成立。"""
 
 
 def place_order(listing: Listing, buyer, data: dict) -> Order:
@@ -31,6 +32,10 @@ def place_order(listing: Listing, buyer, data: dict) -> Order:
     with transaction.atomic():
         if not listing.reserve():
             raise ListingUnavailable
+        # SQLite 在保留刊登時取得寫入鎖，這時再確認買家，失敗就連同刊登一起回滾。
+        if not User.objects.get(pk=buyer.pk).can_buy():
+            listing.status = "上架中"
+            raise OrderRejected
         return Order.objects.create(
             listing=listing,
             buyer=buyer,

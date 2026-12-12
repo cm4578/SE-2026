@@ -43,6 +43,11 @@ class Book(models.Model):
 
 
 class Listing(models.Model):
+    # 申請期間保留刊登狀態，公開查詢與保留庫存都要檢查賣家（Q44）。
+    PUBLIC = models.Q(
+        status="上架中", seller__deletion_request_id=None, seller__is_deleted=False
+    )
+
     publish_id = models.UUIDField()
     seller = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     book = models.ForeignKey(Book, on_delete=models.PROTECT)
@@ -88,7 +93,7 @@ class Listing(models.Model):
         要和建立訂單放在同一個 transaction，由訂單模組呼叫。
         """
         reserved = Listing.objects.filter(
-            pk=self.pk, status="上架中", revision=self.revision
+            self.PUBLIC, pk=self.pk, revision=self.revision
         ).update(status="交易中")
         if reserved:
             self.status = "交易中"

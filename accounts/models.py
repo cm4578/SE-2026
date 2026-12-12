@@ -81,22 +81,29 @@ class User(AbstractUser):
     def __str__(self) -> str:
         return self.email
 
-    def can_sell(self) -> bool:
-        """回傳這個帳號現在能不能發布新刊登。
+    def can_trade(self) -> bool:
+        """新交易須驗證 Email。申請刪除中或已刪除的帳號不能發起新交易。"""
+        return (
+            self.email_verified and not self.deletion_request_id and not self.is_deleted
+        )
 
-        其他模組要判斷賣家資格時呼叫這個方法，不要直接讀帳號的欄位。
-        條件變多時只改這裡，例如之後的停權（#29）與刪除申請（#14）。
-        目前的條件只有 Email 已驗證。
+    def can_sell(self) -> bool:
+        """回傳帳號能否發布新刊登。
+
+        其他模組透過這個方法判斷賣家資格，不直接讀帳號欄位。
+        目前由 can_trade() 檢查 Email 驗證、刪除申請及已刪除狀態（#14）。
+        新增停權（#29）等條件時，只需在帳號模組更新資格判斷。
         """
-        return self.email_verified
+        return self.can_trade()
 
     def can_buy(self) -> bool:
-        """回傳這個帳號現在能不能下單。
+        """回傳帳號能否下單。
 
-        和 `can_sell()` 一樣由其他模組呼叫，之後的停權（#29）與刪除申請（#14）
-        也加在這裡。目前的條件只有 Email 已驗證（Q54）。
+        其他模組透過這個方法判斷買家資格，不直接讀帳號欄位。
+        目前由 can_trade() 檢查 Email 驗證、刪除申請及已刪除狀態（#14）。
+        新增停權（#29）等條件時，只需在帳號模組更新資格判斷。
         """
-        return self.email_verified
+        return self.can_trade()
 
     def is_admin(self) -> bool:
         """回傳這個帳號是不是管理員。

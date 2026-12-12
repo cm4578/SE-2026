@@ -71,12 +71,17 @@ def listing_unavailable(request, listing):
 @require_http_methods(["GET", "POST"])
 def order_create(request, listing_pk):
     listing = get_object_or_404(
-        Listing.objects.select_related("book", "seller"), pk=listing_pk
+        Listing.objects.select_related("book", "seller").annotate(
+            is_public=Listing.PUBLIC
+        ),
+        pk=listing_pk,
     )
-    # 自己的刊登或 Email 未驗證：回到刊登詳細頁，那裡會說明原因（Q73）。
+    # 回到刊登詳細頁說明不能下單的原因（Q73）。
     if request.user.pk == listing.seller_id or not request.user.can_buy():
         return redirect("catalog:listing_detail", pk=listing.pk)
-    if request.method == "GET" and listing.status != "上架中":
+    if not listing.is_public:
+        if request.method == "POST":
+            return listing_unavailable(request, listing)
         return render(request, "catalog/unavailable.html")
     saved = saved_recipient(request.user)
     form = OrderForm(request.POST or None, listing=listing, initial=saved)
@@ -84,8 +89,6 @@ def order_create(request, listing_pk):
     current = str(listing.revision)
     changed = request.POST.get("revision", current) != current
     if request.method == "POST":
-        if listing.status != "上架中":
-            return listing_unavailable(request, listing)
         if form.is_valid() and not changed:
             try:
                 order = place_order(listing, request.user, form.cleaned_data)

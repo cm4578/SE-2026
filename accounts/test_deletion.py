@@ -91,3 +91,28 @@ class DeletionRequestTests(TestCase):
             )
         user.refresh_from_db()
         self.assertIsNotNone(user.deletion_request_id)
+
+    def test_request_blocks_new_trades_but_allows_login_and_shipping(self):
+        seller = create_user("seller@example.test", password="test-password")
+        buyer = create_user("buyer@example.test")
+        listing = create_listing(seller, status="交易中")
+        order = Order.objects.create(
+            listing=listing, buyer=buyer, price=listing.price, **PICKUP
+        )
+        self.client.force_login(seller)
+        self.client.post(reverse("accounts:request_deletion"))
+        self.client.logout()
+        self.assertTrue(self.client.login(email=seller.email, password="test-password"))
+        self.client.post(reverse("orders:ship", args=[order.pk]))
+        order.refresh_from_db()
+        self.assertEqual(order.status, Order.Status.SHIPPING)
+        seller.refresh_from_db()
+        self.assertFalse(seller.can_sell())
+        self.assertFalse(seller.can_buy())
+
+        self.client.post(
+            reverse("accounts:withdraw_deletion", args=[seller.deletion_request_id])
+        )
+        seller.refresh_from_db()
+        self.assertTrue(seller.can_sell())
+        self.assertTrue(seller.can_buy())

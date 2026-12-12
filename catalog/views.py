@@ -23,6 +23,10 @@ HOME_PAGE_SIZE = 12
 LISTING_FIELDS = ("condition", "notes", "price", "payment", "shipping")
 
 
+class SellerIneligible(Exception):
+    pass
+
+
 def requested_page(value) -> int:
     try:
         return max(int(value), 1)
@@ -32,7 +36,7 @@ def requested_page(value) -> int:
 
 def home(request):
     # 「看更多刊登」把要顯示的筆數加 12 筆，重新整理後仍然看得到前面已載入的刊登。
-    on_sale = Listing.objects.filter(status="上架中")
+    on_sale = Listing.objects.filter(Listing.PUBLIC)
     total = on_sale.count()
     last_page = max(ceil(total / HOME_PAGE_SIZE), 1)
     shown = min(requested_page(request.GET.get("page")), last_page) * HOME_PAGE_SIZE
@@ -108,6 +112,10 @@ def save_listing(data, seller):
             if book is None:
                 raise
             created = False
+        # 寫入書目取得 SQLite 寫入鎖後再查一次，避免驗證表單時賣家才提出申請。
+        seller.refresh_from_db()
+        if not seller.can_sell():
+            raise SellerIneligible
         if created and data["cover"]:
             store_image(book.cover, data["cover"], files)
             book.save(update_fields=["cover"])
@@ -144,6 +152,24 @@ def publish_redirect(url, json_response, *, published):
     return redirect(url)
 
 
+def published_response(request, listing, created, json_response):
+    tag = f"listing-{listing.pk}"
+    if created:
+        messages.success(request, "已發布刊登", extra_tags=tag)
+    else:
+        messages.info(
+            request,
+            "這份表單已經發布過。以下是先前發布的刊登。"
+            "要刊登另一本書，請重新開啟發布表單。",
+            extra_tags=tag,
+        )
+    return publish_redirect(
+        reverse("catalog:listing_detail", args=[listing.pk]),
+        json_response,
+        published=True,
+    )
+
+
 @never_cache
 @login_required
 @require_http_methods(["GET", "POST"])
@@ -167,23 +193,12 @@ def listing_create(request):
                 reverse("catalog:listing_create"), json_response, published=False
             )
 
-        listing, created = publish_once(request.user, form)
+        try:
+            listing, created = publish_once(request.user, form)
+        except SellerIneligible:
+            return render(request, "catalog/unverified.html")
         if listing is not None:
-            tag = f"listing-{listing.pk}"
-            if created:
-                messages.success(request, "已發布刊登", extra_tags=tag)
-            else:
-                messages.info(
-                    request,
-                    "這份表單已經發布過。以下是先前發布的刊登。"
-                    "要刊登另一本書，請重新開啟發布表單。",
-                    extra_tags=tag,
-                )
-            return publish_redirect(
-                reverse("catalog:listing_detail", args=[listing.pk]),
-                json_response,
-                published=True,
-            )
+            return published_response(request, listing, created, json_response)
     if form.is_bound and json_response:
         return JsonResponse({"errors": dict(form.errors)}, status=422)
     return render(request, "catalog/publish.html", {"form": form})
@@ -223,9 +238,12 @@ def listing_detail(request, pk, managing=False):
         listing = owned_listing(request, pk)
     else:
         listing = get_object_or_404(
-            Listing.objects.select_related("book__category", "seller"), pk=pk
+            Listing.objects.select_related("book__category", "seller").annotate(
+                is_public=Listing.PUBLIC
+            ),
+            pk=pk,
         )
-    if not managing and listing.status != "上架中":
+    if not managing and not listing.is_public:
         return render(request, "catalog/unavailable.html")
     # 回應遺失時，首次成功提示可能還在佇列，只顯示這筆刊登最近一次的結果。
     notice = (
