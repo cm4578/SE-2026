@@ -230,13 +230,14 @@ class MultipleFileInput(forms.FileInput):
 
 class PhotosField(forms.Field):
     widget = MultipleFileInput
+    kept_count = 0
 
     def clean(self, files):
-        if not files or len(files) > 5:
+        if not 1 <= self.kept_count + len(files) <= 5:
             raise ValidationError("請選擇 1–5 張實拍照。")
         images = []
         errors = []
-        for index, file in enumerate(files, 1):
+        for index, file in enumerate(files, self.kept_count + 1):
             try:
                 images.append(validate_image(file))
             except ValidationError as exc:
@@ -267,37 +268,7 @@ class ConditionSelect(forms.RadioSelect):
         return option
 
 
-class PublishForm(forms.Form):
-    publish_id = forms.UUIDField(
-        label="發布識別碼", initial=uuid4, widget=forms.HiddenInput
-    )
-    title = forms.CharField(label="書名", max_length=100)
-    category = forms.ModelChoiceField(
-        label="分類", queryset=Category.objects.order_by("pk"), empty_label="請選擇"
-    )
-    author = forms.CharField(label="作者", max_length=100, required=False)
-    publisher = forms.CharField(label="出版社", max_length=50, required=False)
-    edition = forms.CharField(
-        label="版次",
-        max_length=20,
-        required=False,
-        help_text="例如：初版、第 3 版、修訂版",
-    )
-    isbn = forms.CharField(
-        label="ISBN",
-        max_length=20,
-        required=False,
-        help_text="可填 10 碼或 13 碼，可含連字號",
-    )
-    cover = forms.FileField(
-        label="封面圖",
-        required=False,
-        widget=forms.FileInput,
-        help_text=(
-            "JPEG、PNG 或 WebP，5 MB 以內。"
-            "這是書本的封面，和下方的實拍照不同：實拍照要拍你手上的這本書。"
-        ),
-    )
+class ListingForm(forms.Form):
     condition = forms.ChoiceField(
         label="書況", choices=CONDITIONS, widget=ConditionSelect
     )
@@ -341,15 +312,6 @@ class PublishForm(forms.Form):
             if name in ("photos", "cover"):
                 field.widget.attrs["accept"] = "image/jpeg,image/png,image/webp"
 
-    def clean_isbn(self):
-        return normalize_isbn(self.cleaned_data["isbn"])
-
-    def clean_cover(self):
-        if len(self.files.getlist("cover")) > 1:
-            raise ValidationError("請選擇一張封面圖。")
-        cover = self.cleaned_data["cover"]
-        return validate_image(cover) if cover else None
-
     def clean_price(self):
         digits = self.cleaned_data["price"].lstrip("0") or "0"
         # 先依位數排除過長輸入，再轉成資料庫可儲存的 64 位元整數。
@@ -360,3 +322,84 @@ class PublishForm(forms.Form):
         if price < 50:
             raise ValidationError("售價最低 50 元")
         return price
+
+
+class PublishForm(ListingForm):
+    field_order = [
+        "publish_id",
+        "title",
+        "category",
+        "author",
+        "publisher",
+        "edition",
+        "isbn",
+        "cover",
+    ]
+    publish_id = forms.UUIDField(
+        label="發布識別碼", initial=uuid4, widget=forms.HiddenInput
+    )
+    title = forms.CharField(label="書名", max_length=100)
+    category = forms.ModelChoiceField(
+        label="分類", queryset=Category.objects.order_by("pk"), empty_label="請選擇"
+    )
+    author = forms.CharField(label="作者", max_length=100, required=False)
+    publisher = forms.CharField(label="出版社", max_length=50, required=False)
+    edition = forms.CharField(
+        label="版次",
+        max_length=20,
+        required=False,
+        help_text="例如：初版、第 3 版、修訂版",
+    )
+    isbn = forms.CharField(
+        label="ISBN",
+        max_length=20,
+        required=False,
+        help_text="可填 10 碼或 13 碼，可含連字號",
+    )
+    cover = forms.FileField(
+        label="封面圖",
+        required=False,
+        widget=forms.FileInput,
+        help_text=(
+            "JPEG、PNG 或 WebP，5 MB 以內。"
+            "這是書本的封面，和下方的實拍照不同：實拍照要拍你手上的這本書。"
+        ),
+    )
+
+    def clean_isbn(self):
+        return normalize_isbn(self.cleaned_data["isbn"])
+
+    def clean_cover(self):
+        if len(self.files.getlist("cover")) > 1:
+            raise ValidationError("請選擇一張封面圖。")
+        cover = self.cleaned_data["cover"]
+        return validate_image(cover) if cover else None
+
+
+class EditListingForm(ListingForm):
+    def __init__(self, *args, photos, **kwargs):
+        super().__init__(*args, **kwargs)
+        removed = set(self.data.getlist("remove_photos"))
+        self.removed = [photo for photo in photos if str(photo.pk) in removed]
+        self.kept = [photo for photo in photos if photo not in self.removed]
+        self.fields["photos"].kept_count = len(self.kept)
+
+    def clean(self):
+        if len(self.removed) != len(set(self.data.getlist("remove_photos"))):
+            raise ValidationError("實拍照已變更，請重新整理頁面。")
+        cleaned = super().clean()
+        book_fields = {
+            "book",
+            "book_id",
+            "title",
+            "author",
+            "publisher",
+            "edition",
+            "category",
+            "category_id",
+            "isbn",
+            "cover",
+        }
+        if book_fields.intersection(self.data) or "cover" in self.files:
+            raise ValidationError("無法修改書籍資料或改成另一本書。")
+        return cleaned

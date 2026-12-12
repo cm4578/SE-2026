@@ -27,6 +27,10 @@
                 {% if managing %}
                     {% include "catalog/listing_status.html" %}
                     <div class="mt-4 flex flex-col gap-3 lg:flex-row">
+                        {% if listing.can_edit %}
+                            <a href="{% url 'catalog:listing_edit' listing.pk %}"
+                               class="inline-flex h-11 w-full items-center justify-center rounded-base bg-brand px-4 font-medium text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand lg:w-40">編輯刊登</a>
+                        {% endif %}
                         {% if listing.status == "上架中" or can_relist %}
                             {% if listing.status == "上架中" %}
                                 {% url 'catalog:listing_unlist' listing.pk as status_url %}

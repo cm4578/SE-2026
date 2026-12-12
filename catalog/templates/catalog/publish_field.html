@@ -148,7 +148,21 @@
             <ol id="photos-preview"
                 aria-label="已選的照片"
                 class="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-5"
-                hidden>
+                {% if not photos %}hidden{% endif %}>
+                {% for photo in photos %}
+                    <li data-photo-id="{{ photo.pk }}">
+                        <img src="{{ photo.image.url }}"
+                             alt="實拍照第 {{ forloop.counter }} 張"
+                             class="aspect-[3/4] w-full rounded-xs object-cover">
+                        <label>
+                            <input type="checkbox"
+                                   name="remove_photos"
+                                   value="{{ photo.pk }}"
+                                   {% if photo in form.removed %}checked{% endif %}>
+                            移除第 {{ forloop.counter }} 張
+                        </label>
+                    </li>
+                {% endfor %}
             </ol>
         {% endif %}
     </div>
