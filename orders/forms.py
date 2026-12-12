@@ -9,7 +9,7 @@ SHIPPING_FIELDS = {"pickup": "pickup_store", "delivery": "address"}
 
 class CancelOrderForm(forms.Form):
     reason = forms.CharField(
-        label="取消原因", error_messages={"required": "請填寫取消原因"}
+        label="取消原因", max_length=200, error_messages={"required": "請填寫取消原因"}
     )
 
 

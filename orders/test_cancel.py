@@ -168,6 +168,21 @@ class CancelViewTests(OrderTestData):
         self.order.refresh_from_db()
         self.assertEqual(self.order.status, Order.Status.PENDING_SHIPMENT)
 
+    def test_reason_is_limited_to_200_characters(self):
+        self.client.force_login(self.buyer)
+
+        response = self.client.post(self.cancel_url, {"reason": "長" * 201})
+
+        self.assertContains(response, 'aria-invalid="true"')
+        self.assertNotContains(response, "data-toast")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.PENDING_SHIPMENT)
+
+        self.client.post(self.cancel_url, {"reason": "長" * 200})
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.CANCELLED)
+        self.assertEqual(self.order.cancellation_reason, "長" * 200)
+
     def test_stale_blank_cancel_redirects_with_status_error(self):
         shipment = services.ship_order(self.order, self.seller)
         data = {"reason": "　 "}
@@ -245,6 +260,8 @@ class CancelViewTests(OrderTestData):
                 self.assertContains(response, "取消原因")
                 self.assertContains(response, 'name="reason"')
                 self.assertContains(response, "確認取消訂單")
+                self.assertContains(response, 'maxlength="200"')
+                self.assertContains(response, "取消後不能復原，刊登會回到「上架中」。")
 
         services.ship_order(self.order, self.seller)
         for user in (self.buyer, self.seller):

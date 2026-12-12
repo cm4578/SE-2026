@@ -126,7 +126,7 @@ class ShipViewTests(ShipTestData):
         response = self.client.get(self.detail_url)
 
         self.assertNotContains(response, self.ship_url)
-        self.assertNotContains(response, "不能復原")
+        self.assertNotContains(response, 'id="ship-modal"')
         self.assertNotContains(response, "orders/ship-modal.js")
 
     def test_seller_marks_shipped(self):
