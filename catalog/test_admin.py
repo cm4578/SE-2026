@@ -2,6 +2,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from django.contrib.admin.models import LogEntry
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.urls import reverse
 
@@ -186,7 +187,7 @@ class CategoryAdminTests(TestCase):
         self.assertFalse(LogEntry.objects.exists())
 
     def test_invalid_name_preserves_category_and_records_nothing(self):
-        for name in ("   ", "其他", "字" * 101):
+        for name in ("   ", "字" * 101):
             with self.subTest(name=name):
                 response = self.client.post(self.change_url, {"name": name})
                 self.assertEqual(response.status_code, 200)
@@ -194,6 +195,33 @@ class CategoryAdminTests(TestCase):
                 self.category.refresh_from_db()
                 self.assertEqual(self.category.name, "童書")
                 self.assertFalse(AdminLog.objects.exists())
+
+    def test_duplicate_name_ignores_english_case(self):
+        Category.objects.filter(pk=4).update(name="Comics")
+        for name in ("其他", "Comics", "comics", "  COMICS  "):
+            with self.subTest(name=name):
+                response = self.client.post(self.change_url, {"name": name})
+                self.assertContains(
+                    response, "已經有同名的分類，英文大小寫不同也算同名。"
+                )
+                self.category.refresh_from_db()
+                self.assertEqual(self.category.name, "童書")
+                self.assertFalse(AdminLog.objects.exists())
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Category.objects.create(name="COMICS")
+
+    def test_admin_can_change_english_case_of_own_name(self):
+        comics = Category.objects.get(pk=4)
+        comics.name = "Comics"
+        comics.save()
+        url = reverse("admin:catalog_category_change", args=[comics.pk])
+
+        self.assertRedirects(self.client.post(url, {"name": "comics"}), self.list_url)
+
+        comics.refresh_from_db()
+        self.assertEqual(comics.name, "comics")
+        log = AdminLog.objects.get()
+        self.assertEqual((log.before_state, log.after_state), ("Comics", "comics"))
 
     def test_non_admin_cannot_rename_category(self):
         staff = User.objects.create_user("staff@example.test", is_staff=True)

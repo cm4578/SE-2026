@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.db.models.functions import Lower
 
 CONDITION_GRADES = {
     "5": ("全新", "未使用，封面、書背和內頁完整，無畫記、折痕或污漬。"),
@@ -23,11 +24,19 @@ PAYMENT = [("bank", "銀行轉帳"), ("electronic", "電子支付轉帳")]
 
 
 class Category(models.Model):
-    name = models.CharField("分類名稱", max_length=100, unique=True)
+    name = models.CharField("分類名稱", max_length=100)
 
     class Meta:
         verbose_name = "書籍分類"
         verbose_name_plural = "書籍分類"
+        constraints = [
+            # 英文大小寫不同也算同名（Q105），例如 Comics 與 comics。
+            models.UniqueConstraint(
+                Lower("name"),
+                name="category_name_case_insensitive_unique",
+                violation_error_message="已經有同名的分類，英文大小寫不同也算同名。",
+            ),
+        ]
 
     def __str__(self):
         return self.name
