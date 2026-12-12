@@ -9,7 +9,7 @@ from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from config.notices import pop_notice
 
@@ -224,6 +224,9 @@ def listing_detail(request, pk, managing=False):
         {
             "listing": listing,
             "managing": managing,
+            "can_relist": managing
+            and listing.status == "已下架"
+            and request.user.can_sell(),
             "nav_current": "listings" if managing else None,
             "notice": notice,
             "photos": list(listing.photos.all()),
@@ -253,3 +256,21 @@ def my_listings(request):
         "catalog/my_listings.html",
         {"listings": listings, "nav_current": "listings"},
     )
+
+
+@require_POST
+def change_status(request, pk, relist=False):
+    listing = owned_listing(request, pk)
+    current, target = ("已下架", "上架中") if relist else ("上架中", "已下架")
+    tag = f"listing-{pk}"
+    if relist and not request.user.can_sell():
+        messages.error(request, "目前無法重新上架。", extra_tags=tag)
+        return redirect("catalog:listing_manage", pk=pk)
+    updated = Listing.objects.filter(
+        pk=listing.pk, seller=request.user, status=current
+    ).update(status=target)
+    if updated:
+        messages.success(request, "已重新上架" if relist else "已下架", extra_tags=tag)
+    else:
+        messages.error(request, "刊登狀態已變更，操作未完成。", extra_tags=tag)
+    return redirect("catalog:listing_manage", pk=pk)

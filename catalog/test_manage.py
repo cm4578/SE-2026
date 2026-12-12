@@ -1,8 +1,11 @@
+from unittest.mock import patch
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+
+from orders.models import Order
 
 from .models import Book, Category, Listing
 
@@ -67,3 +70,63 @@ class ManageListingTests(TestCase):
         self.assertEqual(self.client.get(url).status_code, 404)
         self.client.logout()
         self.assertEqual(self.client.get(url).status_code, 404)
+
+    def cancelled_order(self):
+        return Order.objects.create(
+            listing=self.listing,
+            buyer=self.other,
+            status=Order.Status.CANCELLED,
+            price=350,
+            shipping="pickup",
+            payment="bank",
+        )
+
+    def test_unlist_and_relist_preserve_orders_and_publication(self):
+        order = self.cancelled_order()
+        manage = self.url("manage")
+        page = self.client.get(manage)
+        self.assertNotContains(page, "刪除刊登")
+        self.assertEqual(self.client.delete(manage).status_code, 405)
+        for action, status, visible in (
+            ("unlist", "已下架", False),
+            ("relist", "上架中", True),
+        ):
+            url = self.url(action)
+            self.assertContains(page, f'action="{url}"')
+            self.assertEqual(self.client.get(url).status_code, 405)
+            page = self.client.post(url, follow=True)
+            self.assertContains(page, status)
+            saved = Listing.objects.get(pk=self.listing.pk)
+            self.assertEqual(saved.status, status)
+            self.assertEqual(saved.published_at, self.listing.published_at)
+            order.refresh_from_db()
+            self.assertEqual(order.listing, saved)
+            self.assertEqual(
+                "資料結構" in self.client.get("/").content.decode(), visible
+            )
+
+    def test_relist_requires_can_sell(self):
+        Listing.objects.update(status="已下架")
+        with patch.object(get_user_model(), "can_sell", return_value=False):
+            page = self.client.post(self.url("relist"), follow=True)
+            self.listing.refresh_from_db()
+            self.assertEqual(self.listing.status, "已下架")
+            self.assertNotContains(page, self.url("relist"))
+            self.assertContains(page, "目前無法重新上架")
+
+    def test_status_actions_are_private_and_never_unlock_orders(self):
+        for action, status in (("unlist", "上架中"), ("relist", "已下架")):
+            Listing.objects.update(status=status)
+            self.client.force_login(self.other)
+            self.assertEqual(self.client.post(self.url(action)).status_code, 404)
+            self.listing.refresh_from_db()
+            self.assertEqual(self.listing.status, status)
+        self.client.force_login(self.seller)
+        for status in ("交易中", "已售出"):
+            Listing.objects.update(status=status)
+            for action in ("unlist", "relist"):
+                page = self.client.post(self.url(action), follow=True)
+                self.assertContains(page, "操作未完成")
+                self.assertNotContains(page, self.url(action))
+                self.listing.refresh_from_db()
+                self.assertEqual(self.listing.status, status)

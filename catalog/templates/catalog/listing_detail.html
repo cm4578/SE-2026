@@ -7,6 +7,9 @@
         <a href="{% url 'catalog:my_listings' %}"
            class="mb-6 inline-block font-medium text-fg-brand underline-offset-4 hover:underline">回我的刊登</a>
     {% endif %}
+    {% if notice.level == DEFAULT_MESSAGE_LEVELS.ERROR %}
+        {% include "includes/alert.html" with message=notice kind="error" extra_class="mb-6" %}
+    {% endif %}
     <div class="grid items-start gap-6 lg:grid-cols-[7fr_5fr] lg:gap-12">
         {% include "catalog/listing_photos.html" %}
         <div class="min-w-0 wrap-anywhere">
@@ -23,6 +26,22 @@
             <div class="mt-6">
                 {% if managing %}
                     {% include "catalog/listing_status.html" %}
+                    <div class="mt-4 flex flex-col gap-3 lg:flex-row">
+                        {% if listing.status == "上架中" or can_relist %}
+                            {% if listing.status == "上架中" %}
+                                {% url 'catalog:listing_unlist' listing.pk as status_url %}
+                            {% else %}
+                                {% url 'catalog:listing_relist' listing.pk as status_url %}
+                            {% endif %}
+                            <form method="post" action="{{ status_url }}">
+                                {% csrf_token %}
+                                <button type="submit"
+                                        class="h-11 w-full rounded-base border border-default-medium bg-neutral-primary px-4 font-medium text-heading hover:bg-neutral-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand lg:w-40">
+                                    {% if listing.status == "上架中" %}下架{% else %}重新上架{% endif %}
+                                </button>
+                            </form>
+                        {% endif %}
+                    </div>
                 {% elif not user.is_authenticated %}
                     <a href="{% url 'accounts:login' %}?next={{ request.path|urlencode }}"
                        class="inline-flex h-11 w-full items-center justify-center rounded-base bg-brand px-4 font-medium text-white hover:bg-brand-strong lg:w-40">下單</a>
@@ -94,7 +113,7 @@
         {% include "includes/alert.html" with message=notice extra_class="mt-6" %}
         <a class="mt-4 inline-block font-medium text-fg-brand underline"
            href="{% url 'catalog:listing_create' %}">發布另一本</a>
-    {% elif notice %}
+    {% elif notice and notice.level == DEFAULT_MESSAGE_LEVELS.SUCCESS %}
         {% include "includes/toast.html" with message=notice %}
     {% endif %}
 {% endblock %}

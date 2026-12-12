@@ -15,5 +15,12 @@ urlpatterns = [
         {"managing": True},
         name="listing_manage",
     ),
+    path("listings/<int:pk>/unlist/", views.change_status, name="listing_unlist"),
+    path(
+        "listings/<int:pk>/relist/",
+        views.change_status,
+        {"relist": True},
+        name="listing_relist",
+    ),
     path("listings/<int:pk>/", views.listing_detail, name="listing_detail"),
 ]
