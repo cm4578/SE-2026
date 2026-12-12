@@ -13,6 +13,7 @@ class DeletionRequestTests(TestCase):
         self.client.post(reverse("accounts:request_deletion"))
         for page in (before, self.client.get(profile)):
             self.assertContains(page, "申請期間仍可處理既有訂單與爭議")
+            self.assertContains(page, "也可以編輯或下架自己的刊登")
             self.assertContains(page, "不能下單、發布新刊登或重新上架")
 
     def test_seller_can_request_deletion_during_dispute(self):

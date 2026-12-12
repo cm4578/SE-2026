@@ -303,6 +303,7 @@ def change_status(request, pk, relist=False):
     listings = Listing.objects.filter(
         pk=listing.pk, seller=request.user, status=current
     )
+    # 申請刪除帳號期間仍可下架，只有重新上架要檢查賣家資格（Q108）。
     if relist:
         # 初次檢查後仍可能提出刪除申請，賣家資格須與刊登狀態一起比對。
         listings = listings.filter(seller__in=User.objects.eligible_sellers())

@@ -124,7 +124,7 @@
             {% if user.deletion_request_id %}
                 <p class="font-medium text-heading">已送出刪除帳號申請，等待管理員處理。</p>
             {% endif %}
-            <p class="mt-2 text-base text-pretty">申請期間仍可處理既有訂單與爭議。你可以照常登入，但不能下單、發布新刊登或重新上架。上架中的刊登會暫時隱藏。</p>
+            <p class="mt-2 text-base text-pretty">申請期間仍可處理既有訂單與爭議，也可以編輯或下架自己的刊登。你可以照常登入，但不能下單、發布新刊登或重新上架。上架中的刊登會暫時隱藏。</p>
             <p class="mt-2 text-sm text-pretty text-body-subtle">管理員會等訂單與爭議都結束後才刪除帳號。刪除前可以撤回申請。</p>
             {% if user.deletion_request_id %}
                 <form method="post"

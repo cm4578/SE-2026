@@ -172,6 +172,19 @@ class ManageListingTests(TestCase):
         self.listing.refresh_from_db()
         self.assertEqual(self.listing.status, "上架中")
 
+    def test_pending_seller_can_edit_and_unlist(self):
+        self.client.post(reverse("accounts:request_deletion"))
+        manage, unlist = self.url("manage"), self.url("unlist")
+        page = self.client.get(manage)
+        self.assertContains(page, self.url("edit"))
+        self.assertContains(page, f'action="{unlist}"')
+        self.assertRedirects(self.edit(), manage)
+        self.listing.refresh_from_db()
+        self.assertEqual((self.listing.price, self.listing.status), (50, "上架中"))
+        self.assertContains(self.client.post(unlist, follow=True), "已下架")
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, "已下架")
+
     def test_status_actions_are_private_and_never_unlock_orders(self):
         for action, status in (("unlist", "上架中"), ("relist", "已下架")):
             Listing.objects.update(status=status)
