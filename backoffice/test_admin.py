@@ -6,7 +6,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 
 from accounts.admin import UserAdmin
-from accounts.models import EmailVerification, User, VerificationResult
+from accounts.models import EmailVerification, RecipientInfo, User, VerificationResult
 from orders.models import Order
 from orders.tests import PICKUP, create_listing, create_user
 
@@ -290,6 +290,44 @@ class UserDeletionLogTests(TestCase):
         self.assertIsNone(self.member.email_verifications.get().used_at)
         self.member.refresh_from_db()
         self.assertFalse(self.member.email_verified)
+
+    def test_same_email_registers_as_new_account_after_deletion(self):
+        RecipientInfo.objects.create(user=self.member, recipient_name="王小明")
+        listing = create_listing(create_user("seller@example.test"), status="已售出")
+        order = Order.objects.create(
+            listing=listing,
+            buyer=self.member,
+            price=listing.price,
+            status=Order.Status.COMPLETED,
+            **PICKUP,
+        )
+        email = self.member.email
+        self.client.post(self.url, self.confirm(self.member))
+        self.member.refresh_from_db()
+        self.assertTrue(self.member.is_deleted)
+        self.assertEqual(self.member.deleted_email, email)
+        self.assertEqual(self.member.nickname, "member")
+
+        visitor = Client()
+        visitor.post(
+            reverse("accounts:register"),
+            {
+                "email": email.upper(),
+                "password": "new-test-pass",
+                "password_confirm": "new-test-pass",
+                "nickname": "新帳號",
+            },
+        )
+        new = User.objects.get(email=email)
+        self.assertNotEqual(new.pk, self.member.pk)
+        self.assertEqual(new.nickname, "新帳號")
+        self.assertFalse(new.email_verified)
+        self.assertFalse(RecipientInfo.objects.filter(user=new).exists())
+        detail = reverse("orders:detail", args=[order.pk])
+        self.assertEqual(visitor.get(detail).status_code, 404)
+        order.refresh_from_db()
+        self.assertEqual(order.buyer, self.member)
+        self.assertTrue(Client().login(email=email, password="new-test-pass"))
 
     def test_bulk_deletion_with_withdrawn_request_keeps_every_account(self):
         other = create_user("other@example.test", deletion_request_id=uuid4())

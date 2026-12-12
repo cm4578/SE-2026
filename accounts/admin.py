@@ -1,9 +1,12 @@
+from uuid import uuid4
+
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.forms import AdminPasswordChangeForm
 from django.contrib.auth.hashers import make_password
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
+from django.db.models import F
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -190,6 +193,9 @@ class UserAdmin(BaseUserAdmin):
                 is_active=False,
                 deletion_request_id=None,
                 password=make_password(None),
+                # 原 Email 移到 deleted_email，讓同一個 Email 能註冊新帳號（Q106）。
+                deleted_email=F("email"),
+                email=f"deleted-{uuid4().hex}@deleted.invalid",
             )
             if not changed:
                 raise DeletionBlocked("帳號狀態已變更，未刪除帳號。")

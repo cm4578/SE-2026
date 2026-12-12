@@ -67,6 +67,8 @@ class User(AbstractUser):
     # 撤回後再申請會拿到新編號，避免舊的確認頁處理到新申請。
     deletion_request_id = models.UUIDField("刪除申請編號", null=True, editable=False)
     is_deleted = models.BooleanField("已刪除", default=False, editable=False)
+    # 刪除後 email 換成不會重複的值，原 Email 保留在這裡（Q106）。
+    deleted_email = models.EmailField("刪除前的 Email", blank=True, editable=False)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []

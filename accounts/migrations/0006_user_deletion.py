@@ -20,4 +20,9 @@ class Migration(migrations.Migration):
             name='is_deleted',
             field=models.BooleanField(default=False, editable=False, verbose_name='已刪除'),
         ),
+        migrations.AddField(
+            model_name='user',
+            name='deleted_email',
+            field=models.EmailField(blank=True, editable=False, max_length=254, verbose_name='刪除前的 Email'),
+        ),
     ]
