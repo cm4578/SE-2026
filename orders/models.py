@@ -14,6 +14,11 @@ class Order(models.Model):
         COMPLETED = "訂單完成", "訂單完成"
         CANCELLED = "已取消", "已取消"
 
+    class CancellationSource(models.TextChoices):
+        BUYER = "買家", "買家"
+        SELLER = "賣家", "賣家"
+        SYSTEM = "系統", "系統"
+
     listing = models.ForeignKey(
         Listing, related_name="orders", on_delete=models.PROTECT
     )
@@ -35,6 +40,11 @@ class Order(models.Model):
         default=Status.PENDING_SHIPMENT,
     )
     placed_at = models.DateTimeField("下單時間", auto_now_add=True)
+    cancelled_by = models.CharField(
+        "取消方", max_length=2, choices=CancellationSource.choices, blank=True
+    )
+    cancellation_reason = models.TextField("取消原因", blank=True)
+    cancelled_at = models.DateTimeField("取消時間", null=True, blank=True)
 
     class Meta:
         constraints = [
