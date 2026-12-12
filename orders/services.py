@@ -1,4 +1,8 @@
+from datetime import datetime, timedelta
+
+from django.conf import settings
 from django.db import transaction
+from django.db.models import F, Q, QuerySet
 from django.utils import timezone
 
 from catalog.models import Listing
@@ -64,3 +68,70 @@ def ship_order(order: Order, seller) -> Shipment:
             tracking_number=f"SIM{timezone.localtime(now):%Y%m%d}{order.pk:03d}",
             shipped_at=now,
         )
+
+
+def _active_shipments(orders: QuerySet[Order]) -> QuerySet[Shipment]:
+    return Shipment.objects.filter(
+        order__in=orders.filter(status=Order.Status.SHIPPING),
+        picked_up_at__isnull=True,
+    )
+
+
+def _start_transit(shipments: QuerySet[Shipment]) -> int:
+    return shipments.filter(status=Shipment.Status.SHIPPED).update(
+        status=Shipment.Status.IN_TRANSIT
+    )
+
+
+def _pick_up(shipments: QuerySet[Shipment], picked_up_at) -> bool:
+    ready = shipments.filter(status=Shipment.Status.IN_TRANSIT)
+    # 更新後物流就不再符合 ready，先保留要連動的訂單編號。
+    order_ids = list(ready.values_list("order_id", flat=True))
+    if not order_ids:
+        return False
+    with transaction.atomic():
+        updated = ready.filter(order_id__in=order_ids).update(
+            status=Shipment.Status.PICKED_UP, picked_up_at=picked_up_at
+        )
+        if updated:
+            Order.objects.filter(
+                pk__in=order_ids,
+                status=Order.Status.SHIPPING,
+                shipment__status=Shipment.Status.PICKED_UP,
+            ).update(status=Order.Status.AWAITING_RECEIPT)
+    return bool(updated)
+
+
+def advance_shipment(shipment: Shipment) -> bool:
+    """先補上到期轉換，再依畫面上的狀態推進一步。只有手動推進成功才回傳 True。"""
+    orders = Order.objects.filter(pk=shipment.order_id)
+    now = timezone.now()
+    sync_shipments(orders, now=now)
+    active = _active_shipments(orders)
+    if shipment.status == Shipment.Status.SHIPPED:
+        return bool(_start_transit(active))
+    if shipment.status == Shipment.Status.IN_TRANSIT:
+        return _pick_up(active, now)
+    return False
+
+
+def sync_shipments(orders: QuerySet[Order], *, now: datetime | None = None) -> None:
+    """依原出貨時間補上已到期的物流轉換（Q43）。"""
+    now = now or timezone.now()
+    transit = timedelta(hours=settings.SHIPMENT_TRANSIT_HOURS)
+    pickup = timedelta(hours=settings.SHIPMENT_PICKUP_HOURS)
+    active = _active_shipments(orders)
+    due = active.filter(
+        Q(status=Shipment.Status.SHIPPED, shipped_at__lte=now - transit)
+        | Q(status=Shipment.Status.IN_TRANSIT, shipped_at__lte=now - pickup)
+    )
+    if not due.exists():
+        return
+    _start_transit(active.filter(shipped_at__lte=now - transit))
+    _pick_up(active.filter(shipped_at__lte=now - pickup), F("shipped_at") + pickup)
+
+
+def receipt_deadline(shipment: Shipment) -> datetime | None:
+    if shipment.picked_up_at is None:
+        return None
+    return shipment.picked_up_at + timedelta(hours=settings.RECEIPT_CONFIRMATION_HOURS)

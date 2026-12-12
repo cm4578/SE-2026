@@ -24,6 +24,7 @@ from .services import (
     OrderRejected,
     place_order,
     ship_order,
+    sync_shipments,
 )
 
 MY_ORDERS_PAGE_SIZE = 10
@@ -92,24 +93,24 @@ def order_create(request, listing_pk):
     )
 
 
+def my_orders(user):
+    return Order.objects.filter(Q(buyer=user) | Q(listing__seller=user))
+
+
 @login_required
 @require_GET
 def order_detail(request, pk):
+    orders = my_orders(request.user).filter(pk=pk)
+    sync_shipments(orders)
     order = get_object_or_404(
-        Order.objects.select_related(
-            "listing__book", "listing__seller", "buyer", "shipment"
-        ),
-        pk=pk,
+        orders.select_related("listing__book", "listing__seller", "buyer", "shipment")
     )
-    is_buyer = request.user.pk == order.buyer_id
-    if not is_buyer and request.user.pk != order.listing.seller_id:
-        raise Http404
     return render(
         request,
         "orders/detail.html",
         {
             "order": order,
-            "is_buyer": is_buyer,
+            "is_buyer": request.user.pk == order.buyer_id,
             "photo": order.listing.photos.first(),
             "shipment": getattr(order, "shipment", None),
             "notice": pop_notice(request, order_notice_tag(order.pk)),
@@ -132,9 +133,8 @@ def order_list(request):
     status = request.GET.get("status")
     if status not in Order.Status.values:
         status = ""
-    orders = Order.objects.filter(
-        Q(buyer=request.user) | Q(listing__seller=request.user)
-    )
+    orders = my_orders(request.user)
+    sync_shipments(orders)
     if status:
         orders = orders.filter(status=status)
     total = orders.count()

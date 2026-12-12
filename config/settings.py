@@ -10,8 +10,11 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import math
 import os
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -90,6 +93,30 @@ DATABASES = {
 
 
 AUTH_USER_MODEL = "accounts.User"
+
+
+def _deadline(name: str, default: float) -> float:
+    message = f"{name} 必須是有限的正數。"
+    try:
+        value = float(os.environ.get(name, default))
+    except ValueError as exc:
+        raise ImproperlyConfigured(message) from exc
+    if not math.isfinite(value) or value <= 0:
+        raise ImproperlyConfigured(message)
+    return value
+
+
+# 展示時可用小數縮短期限（Q21）。兩個物流門檻都從出貨時間起算（Q43）。
+SHIPPING_DEADLINE_HOURS = _deadline("SHIPPING_DEADLINE_HOURS", 72)
+SHIPMENT_TRANSIT_HOURS = _deadline("SHIPMENT_TRANSIT_HOURS", 24)
+SHIPMENT_PICKUP_HOURS = _deadline("SHIPMENT_PICKUP_HOURS", 48)
+RECEIPT_CONFIRMATION_HOURS = _deadline("RECEIPT_CONFIRMATION_HOURS", 72)
+REVIEW_DEADLINE_DAYS = _deadline("REVIEW_DEADLINE_DAYS", 14)
+
+if SHIPMENT_PICKUP_HOURS <= SHIPMENT_TRANSIT_HOURS:
+    raise ImproperlyConfigured(
+        "SHIPMENT_PICKUP_HOURS 必須大於 SHIPMENT_TRANSIT_HOURS。"
+    )
 
 # 登入頁沿用預設的 LOGIN_URL（/accounts/login/）。
 # 登入前沒有頁面可以回去時回首頁，登出後也回首頁（PO 決定 Q75）。
