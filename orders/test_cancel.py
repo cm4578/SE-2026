@@ -139,7 +139,7 @@ class CancelViewTests(OrderTestData):
         login = reverse("accounts:login")
         self.assertRedirects(
             self.client.post(self.cancel_url, data),
-            f"{login}?next={self.cancel_url}",
+            f"{login}?next={self.detail_url}",
             fetch_redirect_response=False,
         )
         self.client.force_login(create_user("other@example.test"))
@@ -183,6 +183,26 @@ class CancelViewTests(OrderTestData):
         self.assertEqual(self.order.status, Order.Status.CANCELLED)
         self.assertEqual(self.order.cancellation_reason, "長" * 200)
 
+    def test_repeat_cancel_by_same_party_shows_success(self):
+        self.client.force_login(self.buyer)
+        self.client.post(self.cancel_url, {"reason": "買錯版本"})
+
+        response = self.client.post(
+            self.cancel_url, {"reason": "買錯版本"}, follow=True
+        )
+
+        self.assertContains(response, "data-toast")
+        self.assertNotContains(response, "無法取消訂單")
+        self.client.force_login(self.seller)
+        response = self.client.post(
+            self.cancel_url, {"reason": "書本破損"}, follow=True
+        )
+        self.assertContains(response, "這筆訂單已經不是「待出貨」，無法取消訂單。")
+        self.assertNotContains(response, "data-toast")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.cancelled_by, "買家")
+        self.assertEqual(self.order.cancellation_reason, "買錯版本")
+
     def test_stale_blank_cancel_redirects_with_status_error(self):
         shipment = services.ship_order(self.order, self.seller)
         data = {"reason": "　 "}
@@ -223,7 +243,10 @@ class CancelViewTests(OrderTestData):
             self.assertIsNotNone(self.order.cancelled_at)
             raise DatabaseError
 
-        with patch("orders.services.Listing.objects.filter") as listings:
+        with (
+            patch("orders.services.Listing.objects.filter") as listings,
+            self.assertLogs("orders.views", level="ERROR"),
+        ):
             listings.return_value.update.side_effect = fail_release
             response = self.client.post(self.cancel_url, {"reason": "買錯版本"})
 
@@ -244,9 +267,10 @@ class CancelViewTests(OrderTestData):
         self.listing.save(update_fields=["status"])
         self.client.force_login(self.seller)
 
-        response = self.client.post(
-            self.cancel_url, {"reason": "書本破損"}, follow=True
-        )
+        with self.assertLogs("orders.views", level="ERROR"):
+            response = self.client.post(
+                self.cancel_url, {"reason": "書本破損"}, follow=True
+            )
 
         self.assertContains(response, "取消訂單失敗")
         self.assertNotContains(response, "data-toast")

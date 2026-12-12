@@ -179,7 +179,10 @@ class ShipViewTests(ShipTestData):
     def test_ship_database_error_shows_alert(self):
         self.client.force_login(self.seller)
 
-        with patch("orders.views.ship_order", side_effect=DatabaseError):
+        with (
+            patch("orders.views.ship_order", side_effect=DatabaseError),
+            self.assertLogs("orders.views", level="ERROR"),
+        ):
             response = self.client.post(self.ship_url, follow=True)
 
         self.assertRedirects(response, self.detail_url)
@@ -215,7 +218,7 @@ class ShipViewTests(ShipTestData):
 
         login = reverse("accounts:login")
         self.assertRedirects(
-            response, f"{login}?next={self.ship_url}", fetch_redirect_response=False
+            response, f"{login}?next={self.detail_url}", fetch_redirect_response=False
         )
         self.assertFalse(Shipment.objects.exists())
 

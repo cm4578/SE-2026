@@ -61,14 +61,18 @@ class CancellationFailed(Exception):
     """刊登無法從「交易中」回到「上架中」，整筆取消必須撤回。"""
 
 
+def cancellation_source(order: Order, user) -> str:
+    """登入者是這筆訂單的買家還是賣家，記成取消方。"""
+    if user.pk == order.buyer_id:
+        return Order.CancellationSource.BUYER
+    if user.pk == order.listing.seller_id:
+        return Order.CancellationSource.SELLER
+    raise NotOrderParty
+
+
 def cancel_order(order: Order, user, reason: str) -> None:
     """取消待出貨的訂單，並在同一筆交易內恢復刊登。"""
-    if user.pk == order.buyer_id:
-        source = Order.CancellationSource.BUYER
-    elif user.pk == order.listing.seller_id:
-        source = Order.CancellationSource.SELLER
-    else:
-        raise NotOrderParty
+    source = cancellation_source(order, user)
     reason = reason.strip()
     if not reason:
         raise MissingCancellationReason

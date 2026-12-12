@@ -1,11 +1,15 @@
+import logging
+from functools import wraps
 from math import ceil
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import redirect_to_login
 from django.db import DatabaseError
 from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import (
     require_GET,
     require_http_methods,
@@ -26,10 +30,13 @@ from .services import (
     OrderNotPendingShipment,
     OrderRejected,
     cancel_order,
+    cancellation_source,
     place_order,
     ship_order,
     sync_shipments,
 )
+
+logger = logging.getLogger(__name__)
 
 MY_ORDERS_PAGE_SIZE = 10
 
@@ -169,7 +176,23 @@ def order_list(request):
     )
 
 
-@login_required
+def login_required_to_detail(view):
+    """未登入時先登入，登入後回到訂單詳情。
+
+    出貨與取消只接受 POST。用 `login_required` 的話，登入後會用 GET 開啟原網址，
+    得到 405。
+    """
+
+    @wraps(view)
+    def wrapper(request, pk):
+        if not request.user.is_authenticated:
+            return redirect_to_login(reverse("orders:detail", args=[pk]))
+        return view(request, pk)
+
+    return wrapper
+
+
+@login_required_to_detail
 @require_POST
 def order_ship(request, pk):
     tag = order_notice_tag(pk)
@@ -183,10 +206,19 @@ def order_ship(request, pk):
             request, "這筆訂單已經不是「待出貨」，無法標記出貨。", extra_tags=tag
         )
     except DatabaseError:
+        logger.exception("訂單 %s 標記出貨失敗", pk)
         messages.error(request, "標記出貨失敗，請稍後再試。", extra_tags=tag)
     else:
         messages.success(request, "已標記出貨", extra_tags=tag)
     return redirect("orders:detail", pk=pk)
+
+
+def cancelled_by(order, user) -> bool:
+    """訂單是否已經由這位使用者取消，例如連按兩次「確認取消訂單」的第二次。"""
+    order.refresh_from_db(fields=["status", "cancelled_by"])
+    return order.status == Order.Status.CANCELLED and order.cancelled_by == (
+        cancellation_source(order, user)
+    )
 
 
 def redirect_cancel_not_pending(request, pk):
@@ -198,7 +230,7 @@ def redirect_cancel_not_pending(request, pk):
     return redirect("orders:detail", pk=pk)
 
 
-@login_required
+@login_required_to_detail
 @require_POST
 def order_cancel(request, pk):
     form = CancelOrderForm(request.POST)
@@ -211,8 +243,11 @@ def order_cancel(request, pk):
     except NotOrderParty:
         raise Http404 from None
     except OrderNotPendingShipment:
-        return redirect_cancel_not_pending(request, pk)
+        if not cancelled_by(order, request.user):
+            return redirect_cancel_not_pending(request, pk)
+        messages.success(request, "已取消訂單", extra_tags=tag)
     except (CancellationFailed, DatabaseError):
+        logger.exception("訂單 %s 取消失敗", pk)
         messages.error(request, "取消訂單失敗，請稍後再試。", extra_tags=tag)
     else:
         messages.success(request, "已取消訂單", extra_tags=tag)
