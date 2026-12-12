@@ -247,22 +247,50 @@ class ManageListingTests(TestCase):
         self.listing.refresh_from_db()
         self.assertEqual(self.listing.status, "上架中")
 
-    def test_checkout_uses_price_at_submission_after_edit(self):
+    def test_checkout_reminds_buyer_after_edit(self):
         checkout = reverse("orders:create", args=[self.listing.pk])
+        reminder = "賣家剛修改了這筆刊登，訂單沒有成立"
         self.client.force_login(self.other)
         page = self.client.get(checkout)
         self.assertContains(page, "350")
+        self.assertNotContains(page, reminder)
+        revision = '<input type="hidden" name="revision" value="{}">'
+        self.assertContains(page, revision.format(0), html=True)
         self.client.force_login(self.seller)
         self.assertRedirects(
             self.edit(price=370, shipping="pickup", payment="bank"), self.url("manage")
         )
         self.client.force_login(self.other)
-        response = self.client.post(checkout, PICKUP)
+        page = self.client.post(checkout, PICKUP | {"revision": 0})
+        self.assertContains(page, reminder)
+        self.assertContains(page, "370")
+        self.assertContains(page, PICKUP["pickup_store"])
+        self.assertContains(page, revision.format(1), html=True)
+        self.assertFalse(self.listing.orders.exists())
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, "上架中")
+        response = self.client.post(checkout, PICKUP | {"revision": 1})
         self.assertEqual(response.status_code, 302)
         order = self.listing.orders.get()
         self.assertEqual(order.price, 370)
         self.assertEqual(order.pickup_store, PICKUP["pickup_store"])
-        self.assertNotContains(page, 'name="revision"')
+
+    def test_saving_without_changes_does_not_remind_buyer(self):
+        checkout = reverse("orders:create", args=[self.listing.pk])
+        unchanged = {
+            "condition": "3",
+            "notes": "",
+            "price": "350",
+            "shipping": ["pickup"],
+            "payment": ["bank"],
+        }
+        self.assertRedirects(self.edit(**unchanged), self.url("manage"))
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.revision, 0)
+        self.client.force_login(self.other)
+        response = self.client.post(checkout, PICKUP | {"revision": 0})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.listing.orders.get().price, 350)
 
     def test_old_edit_form_cannot_overwrite_saved_changes(self):
         revision = '<input type="hidden" name="revision" value="0">'

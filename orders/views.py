@@ -69,10 +69,13 @@ def order_create(request, listing_pk):
         return render(request, "catalog/unavailable.html")
     saved = saved_recipient(request.user)
     form = OrderForm(request.POST or None, listing=listing, initial=saved)
+    # 買家打開下單頁之後賣家改了刊登：訂單不成立，顯示最新內容並提醒買家。
+    current = str(listing.revision)
+    changed = request.POST.get("revision", current) != current
     if request.method == "POST":
         if listing.status != "上架中":
             return listing_unavailable(request, listing)
-        if form.is_valid():
+        if form.is_valid() and not changed:
             try:
                 order = place_order(listing, request.user, form.cleaned_data)
             except ListingUnavailable:
@@ -89,6 +92,7 @@ def order_create(request, listing_pk):
             "listing": listing,
             "photo": listing.photos.first(),
             "prefilled": bool(saved),
+            "changed": changed,
         },
     )
 

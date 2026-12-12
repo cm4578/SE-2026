@@ -295,6 +295,14 @@ def update_listing(listing, form):
     if not listing.can_edit():
         return False
     data = form.cleaned_data
+    fields = {key: data[key] for key in LISTING_FIELDS}
+    # 原樣儲存時不改版本，買家的下單頁才不會誤提醒刊登已修改。
+    if (
+        not form.removed
+        and not data["photos"]
+        and all(getattr(listing, key) == value for key, value in fields.items())
+    ):
+        return True
     with image_transaction() as files:
         # 先用條件更新取得寫入權，避免 SQLite 讀取後再升級成寫入交易。
         updated = Listing.objects.filter(
@@ -302,10 +310,7 @@ def update_listing(listing, form):
             seller_id=listing.seller_id,
             status=listing.status,
             revision=listing.revision,
-        ).update(
-            revision=listing.revision + 1,
-            **{key: data[key] for key in LISTING_FIELDS},
-        )
+        ).update(revision=listing.revision + 1, **fields)
         if not updated:
             return False
         if form.removed:
