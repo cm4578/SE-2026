@@ -1,3 +1,6 @@
+from unittest.mock import DEFAULT, patch
+
+from django.contrib.admin.models import LogEntry
 from django.test import TestCase
 from django.urls import reverse
 
@@ -96,3 +99,66 @@ class AdminLogPageTests(TestCase):
         self.admin.delete()
 
         self.assertContains(self.client.get(self.detail_url), "admin@example.com")
+
+
+class UserDeletionLogTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser("admin@example.com")
+        self.client.force_login(self.admin)
+        self.member = User.objects.create_user("member@example.com")
+
+    def test_confirmed_user_deletion_records_original_id(self):
+        url = reverse("admin:accounts_user_delete", args=[self.member.pk])
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertFalse(AdminLog.objects.exists())
+
+        response = self.client.post(url, {"post": "yes"})
+
+        self.assertRedirects(response, reverse("admin:accounts_user_changelist"))
+        self.assertFalse(User.objects.filter(pk=self.member.pk).exists())
+        log = AdminLog.objects.get()
+        self.assertEqual(log.actor_account, self.admin.email)
+        self.assertEqual(log.action, "刪除帳號")
+        self.assertEqual(log.target_type, "使用者")
+        self.assertEqual(log.target_id, self.member.pk)
+        self.assertEqual(log.result, "成功")
+        self.assertEqual((log.before_state, log.after_state), ("啟用", "已刪除"))
+
+    def test_bulk_deletion_records_each_deleted_user(self):
+        other = User.objects.create_user("other@example.com", is_active=False)
+        url = reverse("admin:accounts_user_changelist")
+        data = {
+            "action": "delete_selected",
+            "_selected_action": [self.member.pk, other.pk],
+        }
+        self.assertEqual(self.client.post(url, data).status_code, 200)
+        self.assertFalse(AdminLog.objects.exists())
+
+        response = self.client.post(url, {**data, "post": "yes"})
+
+        self.assertRedirects(response, url)
+        self.assertEqual(User.objects.get(), self.admin)
+        logs = AdminLog.objects.filter(
+            actor_id=self.admin.pk, action=AdminLog.Action.DELETE_USER
+        )
+        self.assertCountEqual(
+            logs.values_list("target_id", "before_state", "after_state"),
+            [(self.member.pk, "啟用", "已刪除"), (other.pk, "停用", "已刪除")],
+        )
+
+    def test_bulk_deletion_rolls_back_users_and_both_logs_on_second_failure(self):
+        other = User.objects.create_user("other@example.com")
+        targets = [self.member.pk, other.pk]
+        data = {"action": "delete_selected", "_selected_action": targets, "post": "yes"}
+        # 第一筆照常寫入，讓第二筆失敗，確認整批都會回滾。
+        with patch(
+            "accounts.admin.record_admin_action",
+            wraps=record_admin_action,
+            side_effect=[DEFAULT, RuntimeError("第二筆紀錄寫入失敗")],
+        ):
+            with self.assertRaisesRegex(RuntimeError, "第二筆紀錄寫入失敗"):
+                self.client.post(reverse("admin:accounts_user_changelist"), data)
+
+        self.assertEqual(User.objects.filter(pk__in=targets).count(), 2)
+        self.assertFalse(AdminLog.objects.exists())
+        self.assertFalse(LogEntry.objects.exists())
