@@ -1,11 +1,23 @@
 import os
+from datetime import datetime, timedelta
 from runpy import run_path
 from unittest.mock import patch
 
 from django.core.exceptions import ImproperlyConfigured
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
 
 from config import settings as project_settings
+
+from . import services
+from .models import Shipment
+from .test_ship import ShipTestData
+
+MONDAY = timezone.make_aware(datetime(2026, 12, 7, 15))
+TUESDAY = MONDAY + timedelta(days=1)
+WEDNESDAY = MONDAY + timedelta(days=2)
+SECOND = timedelta(seconds=1)
 
 
 class DeadlineSettingsTests(SimpleTestCase):
@@ -42,3 +54,25 @@ class DeadlineSettingsTests(SimpleTestCase):
                     )
                 self.assertIn("SHIPMENT_TRANSIT_HOURS", str(error.exception))
                 self.assertIn("SHIPMENT_PICKUP_HOURS", str(error.exception))
+
+
+@override_settings(
+    SHIPMENT_TRANSIT_HOURS=24,
+    SHIPMENT_PICKUP_HOURS=48,
+    RECEIPT_CONFIRMATION_HOURS=72,
+)
+class ShipmentTests(ShipTestData):
+    def setUp(self):
+        super().setUp()
+        self.detail_url = reverse("orders:detail", args=[self.order.pk])
+        with patch("django.utils.timezone.now", return_value=MONDAY):
+            self.shipment = services.ship_order(self.order, self.seller)
+            self.client.force_login(self.buyer)
+
+    def test_stale_manual_request_cannot_skip_a_step(self):
+        with patch("django.utils.timezone.now", return_value=MONDAY + SECOND):
+            self.assertTrue(services.advance_shipment(self.shipment))
+            self.assertFalse(services.advance_shipment(self.shipment))
+        self.shipment.refresh_from_db()
+        self.assertEqual(self.shipment.status, Shipment.Status.IN_TRANSIT)
+        self.assertIsNone(self.shipment.picked_up_at)
