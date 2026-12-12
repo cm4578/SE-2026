@@ -159,6 +159,10 @@ function showErrors(summary, errors, submittedPhotoIds, currentPhotos) {
       list.append(element("li", "", target ? link : message));
     }
   }
+  showSummary(summary, fieldCount, list);
+}
+
+function showSummary(summary, fieldCount, list) {
   summary.hidden = fieldCount === 0;
   summary.replaceChildren(
     icon("error", "mt-1 size-4 shrink-0"),
@@ -179,115 +183,140 @@ function showFailure(summary, message) {
   );
 }
 
+function photoTile(id, index, image, onRemove) {
+  const caption = "第 " + (index + 1) + " 張";
+  const remove = element(
+    "button",
+    "group absolute end-0 top-0 inline-flex size-11 items-center justify-center rounded-base " +
+      "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
+    element(
+      "span",
+      "inline-flex size-8 items-center justify-center rounded-base border border-default bg-neutral-primary " +
+        "text-heading group-hover:bg-neutral-tertiary transition-colors duration-150 motion-reduce:transition-none",
+      icon("close", "size-4"),
+    ),
+  );
+  remove.id = "remove-photo-" + id;
+  remove.type = "button";
+  remove.setAttribute("aria-label", "移除" + caption);
+  remove.addEventListener("click", onRemove);
+  const tile = element(
+    "div",
+    "relative aspect-[3/4] w-full overflow-hidden rounded-xs border border-default bg-neutral-tertiary",
+    image,
+    remove,
+  );
+  return element("li", "", tile, element("p", "mt-2 text-sm text-body", caption));
+}
+
+function showPhotos(input, preview, items, skipped, image, remove) {
+  input.disabled = items.length >= 5;
+  document.getElementById("photo-limit-message").textContent = skipped
+    ? `最多 5 張，已略過 ${skipped} 張` : "";
+  document.getElementById("photo-picker-label").textContent = input.disabled
+    ? "已選滿 5 張，移除後才能再加入" : "選擇照片";
+  preview.hidden = !items.length;
+  preview.replaceChildren(...items.map(({id, file, src}, index) => {
+    const photo = image(file, "第 " + (index + 1) + " 張", "size-full object-cover", src);
+    return photoTile(id, index, photo, () => remove(index));
+  }));
+}
+
+function showCover(input, preview, items, inputClass, image, clear) {
+  const invalid = input.getAttribute("aria-invalid") === "true";
+  if (!items.length) {
+    preview.replaceChildren();
+    preview.before(input);
+    input.className = inputClass;
+    setFrame(input, CONTROL_FRAME, invalid);
+    return;
+  }
+  const [{file}] = items;
+  input.className = "sr-only";
+  const change = element(
+    "label",
+    "cursor-pointer rounded-xs text-base font-medium text-fg-brand underline-offset-4 hover:underline " +
+      "has-focus-visible:outline-2 has-focus-visible:outline-brand",
+    "更換",
+    input,
+  );
+  change.htmlFor = input.id;
+  const remove = element(
+    "button",
+    "rounded-xs font-medium text-fg-brand underline-offset-4 hover:underline focus-visible:outline-2 " +
+      "focus-visible:outline-offset-2 focus-visible:outline-brand text-base",
+    "移除",
+  );
+  remove.type = "button";
+  remove.setAttribute("aria-label", "移除封面圖");
+  remove.addEventListener("click", clear);
+  // 檔案大小以 0.1 MB 為單位無條件進位，超過 5 MB 的檔案不會顯示成 5.0 MB。
+  const size = (Math.ceil(file.size / 104857.6) / 10).toFixed(1) + " MB";
+  const card = element(
+    "div",
+    "flex items-center gap-4 rounded-base border border-default-medium p-3",
+    image(file, "封面圖預覽", "h-24 w-18 shrink-0 rounded-xs border border-default object-cover"),
+    element(
+      "div",
+      "min-w-0 flex-1",
+      element("p", "truncate text-base text-body", file.name),
+      element("p", "text-sm text-body-subtle tabular-nums", size),
+      element("div", "mt-2 flex gap-4", change, remove),
+    ),
+  );
+  setFrame(card, COVER_FRAME, invalid);
+  preview.replaceChildren(card);
+}
+
+function markRemoved(form, id) {
+  const removed = element("input");
+  removed.type = "hidden";
+  removed.name = "remove_photos";
+  removed.value = id;
+  form.append(removed);
+}
+
+function savedPhotos(form, nodes) {
+  const kept = [];
+  for (const node of nodes) {
+    const id = node.dataset.photoId;
+    if (node.querySelector('input[name="remove_photos"]:checked')) markRemoved(form, id);
+    else kept.push({id: "saved-" + id, savedId: id, src: node.querySelector("img").src});
+  }
+  return kept;
+}
+
 function setupImages(form, name, onPhotosChanged) {
   const input = form.elements[name];
   const multiple = input.multiple;
   const preview = document.getElementById(name + "-preview");
   const inputClass = input.className;
   let nextId = 1;
-  let items = [];
+  const saved = preview.querySelectorAll("[data-photo-id]");
+  let items = savedPhotos(form, saved);
   let urls = [];
-  function image(file, alt, className) {
+  function image(file, alt, className, src) {
     const node = element("img", className);
     node.alt = alt;
-    node.src = URL.createObjectURL(file);
-    urls.push(node.src);
+    node.src = src || URL.createObjectURL(file);
+    if (!src) urls.push(node.src);
     return node;
-  }
-  function showPhotos(skipped) {
-    input.disabled = items.length >= 5;
-    document.getElementById("photo-limit-message").textContent = skipped
-      ? `最多 5 張，已略過 ${skipped} 張` : "";
-    document.getElementById("photo-picker-label").textContent = input.disabled
-      ? "已選滿 5 張，移除後才能再加入" : "選擇照片";
-    preview.hidden = !items.length;
-    preview.replaceChildren(...items.map(({id, file}, index) => {
-      const caption = "第 " + (index + 1) + " 張";
-      const remove = element(
-        "button",
-        "group absolute end-0 top-0 inline-flex size-11 items-center justify-center rounded-base " +
-          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
-        element(
-          "span",
-          "inline-flex size-8 items-center justify-center rounded-base border border-default bg-neutral-primary " +
-            "text-heading group-hover:bg-neutral-tertiary transition-colors duration-150 motion-reduce:transition-none",
-          icon("close", "size-4"),
-        ),
-      );
-      remove.id = "remove-photo-" + id;
-      remove.type = "button";
-      remove.setAttribute("aria-label", "移除" + caption);
-      remove.addEventListener("click", () => {
-        items.splice(index, 1);
-        refresh();
-        input.focus();
-      });
-      const tile = element(
-        "div",
-        "relative aspect-[3/4] w-full overflow-hidden rounded-xs border border-default bg-neutral-tertiary",
-        image(file, caption, "size-full object-cover"),
-        remove,
-      );
-      return element("li", "", tile, element("p", "mt-2 text-sm text-body", caption));
-    }));
-  }
-  function showCover() {
-    const invalid = input.getAttribute("aria-invalid") === "true";
-    if (!items.length) {
-      preview.replaceChildren();
-      preview.before(input);
-      input.className = inputClass;
-      setFrame(input, CONTROL_FRAME, invalid);
-      return;
-    }
-    const [{file}] = items;
-    input.className = "sr-only";
-    const change = element(
-      "label",
-      "cursor-pointer rounded-xs text-base font-medium text-fg-brand underline-offset-4 hover:underline " +
-        "has-focus-visible:outline-2 has-focus-visible:outline-brand",
-      "更換",
-      input,
-    );
-    change.htmlFor = input.id;
-    const remove = element(
-      "button",
-      "rounded-xs font-medium text-fg-brand underline-offset-4 hover:underline focus-visible:outline-2 " +
-        "focus-visible:outline-offset-2 focus-visible:outline-brand text-base",
-      "移除",
-    );
-    remove.type = "button";
-    remove.setAttribute("aria-label", "移除封面圖");
-    remove.addEventListener("click", () => {
-      items = [];
-      refresh();
-      input.focus();
-    });
-    // 檔案大小以 0.1 MB 為單位無條件進位，超過 5 MB 的檔案不會顯示成 5.0 MB。
-    const size = (Math.ceil(file.size / 104857.6) / 10).toFixed(1) + " MB";
-    const card = element(
-      "div",
-      "flex items-center gap-4 rounded-base border border-default-medium p-3",
-      image(file, "封面圖預覽", "h-24 w-18 shrink-0 rounded-xs border border-default object-cover"),
-      element(
-        "div",
-        "min-w-0 flex-1",
-        element("p", "truncate text-base text-body", file.name),
-        element("p", "text-sm text-body-subtle tabular-nums", size),
-        element("div", "mt-2 flex gap-4", change, remove),
-      ),
-    );
-    setFrame(card, COVER_FRAME, invalid);
-    preview.replaceChildren(card);
   }
   function refresh(skipped = 0) {
     urls.forEach(url => URL.revokeObjectURL(url));
     urls = [];
     if (multiple) {
-      showPhotos(skipped);
+      showPhotos(input, preview, items, skipped, image, remove);
       onPhotosChanged();
-    } else showCover();
+    } else showCover(input, preview, items, inputClass, image, () => remove(0));
   }
+  function remove(index) {
+    const [item] = items.splice(index, 1);
+    if (item.savedId) markRemoved(form, item.savedId);
+    refresh();
+    input.focus();
+  }
+  if (saved.length) refresh();
   input.addEventListener("change", () => {
     if (!input.files.length) return;
     const focused = document.activeElement === input;
@@ -301,25 +330,7 @@ function setupImages(form, name, onPhotosChanged) {
   return () => items.slice();
 }
 
-function setupPublish(form) {
-  let publicationConfirmed = false;
-  const submit = form.querySelector('[type="submit"]');
-  window.addEventListener("pageshow", event => {
-    if (!event.persisted) return;
-    // 從上一頁的快取回到表單時，送出按鈕可能還是停用的。
-    if (publicationConfirmed) window.location.reload();
-    else submit.disabled = false;
-  });
-  const summary = document.getElementById("summary");
-  let errors = null;
-  let submittedPhotoIds = [];
-  function refreshErrors() {
-    if (!errors) return;
-    clearErrors(form);
-    showErrors(summary, errors, submittedPhotoIds, getPhotos());
-  }
-  const getCover = setupImages(form, "cover");
-  const getPhotos = setupImages(form, "photos", refreshErrors);
+function setupIsbn(form) {
   const isbn = form.elements.isbn;
   const hint = document.getElementById("isbn-match");
   isbn.addEventListener("input", () => { hint.textContent = ""; });
@@ -338,6 +349,67 @@ function setupPublish(form) {
       // 送出時伺服器仍會重新比對。
     }
   });
+}
+
+function submitListing(form, photos, covers) {
+  const data = new FormData(form);
+  data.delete("photos");
+  for (const {file} of photos) if (file) data.append("photos", file);
+  data.delete("cover");
+  covers.forEach(({file}) => data.append("cover", file));
+  return fetch(form.action, {
+    method: "POST", body: data, headers: {Accept: "application/json"}
+  });
+}
+
+function validErrors(errors) {
+  if (!errors || typeof errors !== "object" || Array.isArray(errors)) return false;
+  const fields = Object.values(errors);
+  return fields.length > 0 && fields.every(messages =>
+    Array.isArray(messages) && messages.length > 0 && messages.every(message => typeof message === "string")
+  );
+}
+
+async function listingResult(response, editing) {
+  if (response.redirected) return {url: response.url};
+  if (response.ok && !response.headers.get("content-type")?.includes("application/json")) {
+    return {reload: true};
+  }
+  if (response.status === 403) {
+    return {failure: editing ? "頁面已過期，請重新整理頁面後再儲存。" : "頁面已過期，請重新整理頁面後再發布。"};
+  }
+  if (response.ok || response.status === 422) {
+    const result = await response.json();
+    if (response.ok && result?.url) return {url: result.url, published: result.published === true};
+    if (!response.ok && validErrors(result?.errors)) return {errors: result.errors};
+  }
+  throw new Error("伺服器回應格式錯誤");
+}
+
+function restoreSubmit(submit) {
+  window.addEventListener("pageshow", event => {
+    if (!event.persisted) return;
+    // 從上一頁的快取回到表單時，送出按鈕可能還是停用的。
+    if (submit.dataset.saved) window.location.reload();
+    else submit.disabled = false;
+  });
+}
+
+function setupPublish(form) {
+  const submit = form.querySelector('[type="submit"]');
+  restoreSubmit(submit);
+  const summary = document.getElementById("summary");
+  let errors = null;
+  let submittedPhotoIds = [];
+  function refreshErrors() {
+    if (!errors) return;
+    clearErrors(form);
+    showErrors(summary, errors, submittedPhotoIds, getPhotos());
+  }
+  const editing = !form.elements.isbn;
+  if (!editing) setupIsbn(form);
+  const getCover = editing ? () => [] : setupImages(form, "cover");
+  const getPhotos = setupImages(form, "photos", refreshErrors);
   form.addEventListener("submit", async event => {
     event.preventDefault();
     if (submit.disabled) return;
@@ -345,47 +417,28 @@ function setupPublish(form) {
     errors = null;
     summary.hidden = true;
     clearErrors(form);
-    let failure = "無法確認發布結果，請檢查網路連線。";
+    let failure = editing ? "無法確認儲存結果，請檢查網路連線。" : "無法確認發布結果，請檢查網路連線。";
     try {
-      const data = new FormData(form);
       const photos = getPhotos();
       submittedPhotoIds = photos.map(photo => photo.id);
-      data.delete("photos");
-      photos.forEach(({file}) => data.append("photos", file));
-      data.delete("cover");
-      getCover().forEach(({file}) => data.append("cover", file));
-      const response = await fetch(form.action, {
-        method: "POST", body: data, headers: {Accept: "application/json"}
-      });
-      // 收到回應就不是網路問題：403 多半是登入狀態改變，其他是伺服器錯誤。
-      failure = response.status === 403
-        ? "頁面已過期，請重新整理頁面後再發布。"
-        : "伺服器發生錯誤，請稍後再試一次。";
-      if (response.redirected) {
-        location.assign(response.url);
-        return;
+      const response = await submitListing(form, photos, getCover());
+      failure = "伺服器發生錯誤，請稍後再試一次。";
+      const result = await listingResult(response, editing);
+      if (result.reload) return location.reload();
+      if (result.url) {
+        if (editing || result.published) submit.dataset.saved = "true";
+        return location.assign(result.url);
       }
-      if (response.ok && !response.headers.get("content-type")?.includes("application/json")) {
-        location.reload();
-        return;
-      }
-      const result = await response.json();
-      if (response.ok) {
-        publicationConfirmed = result.published === true;
-        location.assign(result.url);
-        return;
-      }
-      if (!result.errors) throw new Error();
       errors = result.errors;
-      refreshErrors();
+      if (result.failure) showFailure(summary, result.failure);
+      else refreshErrors();
       if (summary.hidden) {
         errors = null;
-        showFailure(summary, "照片已變更，這次沒有發布，請再送出一次。");
+        showFailure(summary, editing ? "照片已變更，這次沒有儲存，請再送出一次。" : "照片已變更，這次沒有發布，請再送出一次。");
       }
     } catch {
       showFailure(summary, failure);
     }
-    // 成功時已經離開這一頁，只有失敗才重新啟用送出按鈕。
     submit.disabled = false;
     if (!summary.hidden) summary.focus();
   });

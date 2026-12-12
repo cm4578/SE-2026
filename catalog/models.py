@@ -57,6 +57,8 @@ class Listing(models.Model):
         default="上架中",
     )
     published_at = models.DateTimeField(auto_now_add=True)
+    # 書況、照片或交易條件變動後，不能用編輯前的資料成立訂單。
+    revision = models.PositiveBigIntegerField(default=0, editable=False)
 
     class Meta:
         constraints = [
@@ -76,15 +78,18 @@ class Listing(models.Model):
         """賣家為這筆刊登設定的付款方式，依固定順序回傳（代碼, 名稱）。"""
         return [option for option in PAYMENT if option[0] in self.payment]
 
+    def can_edit(self) -> bool:
+        return self.status in ("上架中", "已下架")
+
     def reserve(self) -> bool:
         """把「上架中」的刊登改成「交易中」，回傳有沒有改成功。
 
         用條件更新，同時有兩筆下單時只有一筆會成功（#21 驗收條件 4）。
         要和建立訂單放在同一個 transaction，由訂單模組呼叫。
         """
-        reserved = Listing.objects.filter(pk=self.pk, status="上架中").update(
-            status="交易中"
-        )
+        reserved = Listing.objects.filter(
+            pk=self.pk, status="上架中", revision=self.revision
+        ).update(status="交易中")
         if reserved:
             self.status = "交易中"
         return bool(reserved)

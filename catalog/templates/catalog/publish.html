@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}發布刊登｜二手書交易平台{% endblock %}
+{% block title %}{% if listing %}編輯刊登{% else %}發布刊登{% endif %}｜二手書交易平台{% endblock %}
 {% block content %}
-    <h1 class="text-2xl font-bold text-heading">發布刊登</h1>
+    <h1 class="text-2xl font-bold text-heading">{% if listing %}編輯刊登{% else %}發布刊登{% endif %}</h1>
     {% for message in messages %}
         {% if message.extra_tags == "expired-publish-form" %}
             {% include "includes/alert.html" with message=message kind="error" extra_class="mt-6 max-w-160 lg:max-w-none" %}
@@ -27,6 +27,7 @@
             {% if form.errors %}
                 <p class="font-medium">有 {{ form.errors|length }} 個地方需要修正：</p>
                 <ul class="mt-2 list-disc space-y-1 ps-4">
+                    {% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}
                     {% for field in form %}
                         {% for error in field.errors %}
                             <li>
@@ -42,24 +43,37 @@
     <form id="publish"
           method="post"
           enctype="multipart/form-data"
-          data-match-url="{% url 'catalog:isbn_match' %}"
+          {% if not listing %}data-match-url="{% url 'catalog:isbn_match' %}"{% endif %}
           novalidate
           class="mt-6 max-w-160 lg:max-w-none">
         {% csrf_token %}
-        {{ form.publish_id }}
+        {% if listing %}
+            <input type="hidden"
+                   name="revision"
+                   value="{{ listing.revision|stringformat:'d' }}">
+        {% else %}
+            {{ form.publish_id }}
+        {% endif %}
         <div class="flex flex-col gap-12">
-            <section class="flex flex-col gap-6">
-                <h2 class="text-xl font-bold text-heading">書籍資料</h2>
-                <div class="grid grid-cols-1 items-start gap-x-8 gap-y-6 lg:grid-cols-2">
-                    {% include "catalog/publish_field.html" with field=form.title %}
-                    {% include "catalog/publish_field.html" with field=form.category %}
-                    {% include "catalog/publish_field.html" with field=form.author %}
-                    {% include "catalog/publish_field.html" with field=form.publisher %}
-                    {% include "catalog/publish_field.html" with field=form.edition %}
-                    {% include "catalog/publish_field.html" with field=form.isbn %}
-                    {% include "catalog/publish_field.html" with field=form.cover %}
-                </div>
-            </section>
+            {% if listing %}
+                <section class="wrap-anywhere">
+                    <h2 class="font-serif text-xl font-semibold text-heading">{{ listing.book.title }}</h2>
+                    <p class="mt-2 text-sm text-body-subtle">書籍資料已發布，無法修改。</p>
+                </section>
+            {% else %}
+                <section class="flex flex-col gap-6">
+                    <h2 class="text-xl font-bold text-heading">書籍資料</h2>
+                    <div class="grid grid-cols-1 items-start gap-x-8 gap-y-6 lg:grid-cols-2">
+                        {% include "catalog/publish_field.html" with field=form.title %}
+                        {% include "catalog/publish_field.html" with field=form.category %}
+                        {% include "catalog/publish_field.html" with field=form.author %}
+                        {% include "catalog/publish_field.html" with field=form.publisher %}
+                        {% include "catalog/publish_field.html" with field=form.edition %}
+                        {% include "catalog/publish_field.html" with field=form.isbn %}
+                        {% include "catalog/publish_field.html" with field=form.cover %}
+                    </div>
+                </section>
+            {% endif %}
             <section class="flex flex-col gap-6">
                 <h2 class="text-xl font-bold text-heading">書況與售價</h2>
                 <div class="grid grid-cols-1 items-start gap-x-8 gap-y-6 lg:grid-cols-2">
@@ -86,8 +100,12 @@
         </div>
         <button type="submit"
                 class="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-base border px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none border-transparent bg-brand text-white hover:bg-brand-strong disabled:cursor-not-allowed disabled:bg-disabled disabled:text-fg-disabled mt-12 w-full lg:w-40">
-            發布刊登
+            {% if listing %}儲存修改{% else %}發布刊登{% endif %}
         </button>
+        {% if listing %}
+            <a href="{% url 'catalog:listing_manage' listing.pk %}"
+               class="mt-3 inline-flex h-11 w-full items-center justify-center rounded-base font-medium text-fg-brand underline-offset-4 hover:underline lg:ms-3 lg:w-40">取消</a>
+        {% endif %}
     </form>
 {% endblock %}
 {% block scripts %}

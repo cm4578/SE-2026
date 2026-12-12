@@ -3,6 +3,9 @@
 {% block title %}下單｜二手書交易平台{% endblock %}
 {% block content %}
     <h1 class="text-2xl font-bold text-heading">下單</h1>
+    {% if changed %}
+        {% include "includes/alert.html" with message="賣家剛修改了這筆刊登，訂單沒有成立。請確認最新的售價和內容，再按一次「確認下單」。" kind="error" extra_class="mt-6" %}
+    {% endif %}
     {# 錯誤摘要（Sprint 5 設計稿 08 下單錯誤狀態），做法同發布刊登。 #}
     {% if form.errors %}
         <div id="summary"
@@ -45,6 +48,9 @@
         </section>
         <form method="post" novalidate data-checkout>
             {% csrf_token %}
+            <input type="hidden"
+                   name="revision"
+                   value="{{ listing.revision|stringformat:'d' }}">
             <div class="flex flex-col gap-12">
                 {% include "orders/choice_field.html" with field=form.shipping %}
                 <section aria-labelledby="receiver-title">

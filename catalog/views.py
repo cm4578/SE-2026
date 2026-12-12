@@ -1,24 +1,26 @@
 import logging
+from contextlib import contextmanager
 from math import ceil
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from config.notices import pop_notice
 
-from .forms import PublishForm, normalize_isbn
+from .forms import EditListingForm, PublishForm, normalize_isbn
 from .models import CONDITION_GRADES, PAYMENT, SHIPPING, Book, Listing
 
 logger = logging.getLogger(__name__)
 
 HOME_PAGE_SIZE = 12
+LISTING_FIELDS = ("condition", "notes", "price", "payment", "shipping")
 
 
 def requested_page(value) -> int:
@@ -61,53 +63,79 @@ def store_image(field, upload, files):
     setattr(field.instance, field.field.attname, stored)
 
 
-def save_listing(data, seller):
+def delete_images(files):
+    for storage, name in files:
+        try:
+            storage.delete(name)
+        except Exception:
+            logger.exception("無法清除刊登圖片 %s", name)
+
+
+@contextmanager
+def image_transaction():
     files = []
     try:
         with transaction.atomic():
-            fields = {
-                key: data[key]
-                for key in ("title", "category", "author", "publisher", "edition")
-            }
-            # 先寫入再處理 ISBN 衝突，避免 SQLite 併發時從讀取交易升級為寫入交易。
-            try:
-                with transaction.atomic():
-                    book = Book.objects.create(isbn=data["isbn"], **fields)
-                created = True
-            except IntegrityError:
-                book = (
-                    Book.objects.filter(isbn=data["isbn"]).first()
-                    if data["isbn"]
-                    else None
-                )
-                if book is None:
-                    raise
-                created = False
-            if created and data["cover"]:
-                store_image(book.cover, data["cover"], files)
-                book.save(update_fields=["cover"])
-            listing = Listing.objects.create(
-                publish_id=data["publish_id"],
-                book=book,
-                seller=seller,
-                **{
-                    key: data[key]
-                    for key in ("condition", "notes", "price", "payment", "shipping")
-                },
-            )
-            for position, upload in enumerate(data["photos"], 1):
-                photo = listing.photos.model(listing=listing, position=position)
-                store_image(photo.image, upload, files)
-                photo.save()
-            return listing
+            yield files
     except BaseException:
-        # worker 逾時被中止（SystemExit）這類 BaseException 也要清掉已寫入的圖片。
-        for storage, name in files:
-            try:
-                storage.delete(name)
-            except Exception:
-                logger.exception("無法清除發布失敗的圖片 %s", name)
+        # 包含處理請求逾時被中止的情形，資料庫回滾時也要清掉本次寫入的圖片。
+        delete_images(files)
         raise
+
+
+def add_photos(listing, uploads, files, start=1):
+    for position, upload in enumerate(uploads, start):
+        photo = listing.photos.model(listing=listing, position=position)
+        store_image(photo.image, upload, files)
+        photo.save()
+
+
+def save_listing(data, seller):
+    with image_transaction() as files:
+        fields = {
+            key: data[key]
+            for key in ("title", "category", "author", "publisher", "edition")
+        }
+        # 先寫入再處理 ISBN 衝突，避免 SQLite 併發時從讀取交易升級為寫入交易。
+        try:
+            with transaction.atomic():
+                book = Book.objects.create(isbn=data["isbn"], **fields)
+            created = True
+        except IntegrityError:
+            book = (
+                Book.objects.filter(isbn=data["isbn"]).first() if data["isbn"] else None
+            )
+            if book is None:
+                raise
+            created = False
+        if created and data["cover"]:
+            store_image(book.cover, data["cover"], files)
+            book.save(update_fields=["cover"])
+        listing = Listing.objects.create(
+            publish_id=data["publish_id"],
+            book=book,
+            seller=seller,
+            **{key: data[key] for key in LISTING_FIELDS},
+        )
+        add_photos(listing, data["photos"], files)
+        return listing
+
+
+def publish_once(seller, form):
+    publish_id = form.cleaned_data["publish_id"]
+    previous = Listing.objects.filter(seller=seller, publish_id=publish_id)
+    listing = previous.first()
+    created = False
+    if listing is None and form.is_valid():
+        try:
+            listing = save_listing(form.cleaned_data, seller)
+            created = True
+        except IntegrityError:
+            # 同時送出的另一個請求可能已經完成相同的刊登。
+            listing = previous.first()
+            if listing is None:
+                raise
+    return listing, created
 
 
 def publish_redirect(url, json_response, *, published):
@@ -129,9 +157,7 @@ def listing_create(request):
     )
     json_response = request.headers.get("Accept") == "application/json"
     if form.is_bound:
-        valid = form.is_valid()
-        publish_id = form.cleaned_data.get("publish_id")
-        if publish_id is None:
+        if "publish_id" in form.errors:
             messages.error(
                 request,
                 "表單已失效，已重新開啟發布表單，請重新填寫。",
@@ -141,18 +167,7 @@ def listing_create(request):
                 reverse("catalog:listing_create"), json_response, published=False
             )
 
-        previous = Listing.objects.filter(seller=request.user, publish_id=publish_id)
-        listing = previous.first()
-        created = False
-        if valid and listing is None:
-            try:
-                listing = save_listing(form.cleaned_data, request.user)
-                created = True
-            except IntegrityError:
-                # 同時送出的另一個請求可能已經完成相同的刊登。
-                listing = previous.first()
-                if listing is None:
-                    raise
+        listing, created = publish_once(request.user, form)
         if listing is not None:
             tag = f"listing-{listing.pk}"
             if created:
@@ -191,12 +206,26 @@ def isbn_match(request):
     return JsonResponse({"title": title})
 
 
-@require_GET
-def listing_detail(request, pk):
-    listing = get_object_or_404(
-        Listing.objects.select_related("book__category", "seller"), pk=pk
+def owned_listing(request, pk):
+    if not request.user.is_authenticated:
+        raise Http404
+    return get_object_or_404(
+        Listing.objects.select_related("book__category", "seller"),
+        pk=pk,
+        seller=request.user,
     )
-    if listing.status != "上架中":
+
+
+@never_cache
+@require_GET
+def listing_detail(request, pk, managing=False):
+    if managing:
+        listing = owned_listing(request, pk)
+    else:
+        listing = get_object_or_404(
+            Listing.objects.select_related("book__category", "seller"), pk=pk
+        )
+    if not managing and listing.status != "上架中":
         return render(request, "catalog/unavailable.html")
     # 回應遺失時，首次成功提示可能還在佇列，只顯示這筆刊登最近一次的結果。
     notice = (
@@ -209,6 +238,11 @@ def listing_detail(request, pk):
         "catalog/listing_detail.html",
         {
             "listing": listing,
+            "managing": managing,
+            "can_relist": managing
+            and listing.status == "已下架"
+            and request.user.can_sell(),
+            "nav_current": "listings" if managing else None,
             "notice": notice,
             "photos": list(listing.photos.all()),
             "description": CONDITION_GRADES[listing.condition][1],
@@ -219,4 +253,110 @@ def listing_detail(request, pk):
                 label for key, label in PAYMENT if key in listing.payment
             ),
         },
+    )
+
+
+@never_cache
+@login_required
+@require_GET
+def my_listings(request):
+    listings = (
+        Listing.objects.filter(seller=request.user)
+        .select_related("book")
+        .prefetch_related("photos")
+        .order_by("-published_at", "-pk")
+    )
+    return render(
+        request,
+        "catalog/my_listings.html",
+        {"listings": listings, "nav_current": "listings"},
+    )
+
+
+@require_POST
+def change_status(request, pk, relist=False):
+    listing = owned_listing(request, pk)
+    current, target = ("已下架", "上架中") if relist else ("上架中", "已下架")
+    tag = f"listing-{pk}"
+    if relist and not request.user.can_sell():
+        messages.error(request, "目前無法重新上架。", extra_tags=tag)
+        return redirect("catalog:listing_manage", pk=pk)
+    updated = Listing.objects.filter(
+        pk=listing.pk, seller=request.user, status=current
+    ).update(status=target)
+    if updated:
+        messages.success(request, "已重新上架" if relist else "已下架", extra_tags=tag)
+    else:
+        messages.error(request, "刊登狀態已變更，操作未完成。", extra_tags=tag)
+    return redirect("catalog:listing_manage", pk=pk)
+
+
+def update_listing(listing, form):
+    if not listing.can_edit():
+        return False
+    data = form.cleaned_data
+    fields = {key: data[key] for key in LISTING_FIELDS}
+    # 原樣儲存時不改版本，買家的下單頁才不會誤提醒刊登已修改。
+    if (
+        not form.removed
+        and not data["photos"]
+        and all(getattr(listing, key) == value for key, value in fields.items())
+    ):
+        return True
+    with image_transaction() as files:
+        # 先用條件更新取得寫入權，避免 SQLite 讀取後再升級成寫入交易。
+        updated = Listing.objects.filter(
+            pk=listing.pk,
+            seller_id=listing.seller_id,
+            status=listing.status,
+            revision=listing.revision,
+        ).update(revision=listing.revision + 1, **fields)
+        if not updated:
+            return False
+        if form.removed:
+            obsolete = [(p.image.storage, p.image.name) for p in form.removed]
+            listing.photos.filter(pk__in=[p.pk for p in form.removed]).delete()
+            transaction.on_commit(lambda: delete_images(obsolete))
+            for position, photo in enumerate(form.kept, 1):
+                if photo.position != position:
+                    photo.position = position
+                    photo.save(update_fields=["position"])
+        add_photos(listing, data["photos"], files, len(form.kept) + 1)
+    return True
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def listing_edit(request, pk):
+    listing = owned_listing(request, pk)
+    tag = f"listing-{pk}"
+    url = reverse("catalog:listing_manage", args=[pk])
+    ajax = request.headers.get("Accept") == "application/json"
+    if not listing.can_edit():
+        messages.error(request, "目前無法編輯這筆刊登。", extra_tags=tag)
+        return JsonResponse({"url": url}) if ajax else redirect(url)
+    if request.method == "POST" and request.POST.get("revision", "0") != str(
+        listing.revision
+    ):
+        messages.error(request, "刊登內容已變更，未儲存修改。", extra_tags=tag)
+        return JsonResponse({"url": url}) if ajax else redirect(url)
+    photos = list(listing.photos.all())
+    form = EditListingForm(
+        request.POST if request.method == "POST" else None,
+        request.FILES or None,
+        photos=photos,
+        initial={key: getattr(listing, key) for key in LISTING_FIELDS},
+    )
+    if form.is_valid():
+        if update_listing(listing, form):
+            messages.success(request, "已儲存刊登", extra_tags=tag)
+        else:
+            messages.error(request, "刊登狀態已變更，未儲存修改。", extra_tags=tag)
+        return JsonResponse({"url": url}) if ajax else redirect(url)
+    if form.is_bound and ajax:
+        return JsonResponse({"errors": dict(form.errors)}, status=422)
+    return render(
+        request,
+        "catalog/publish.html",
+        {"form": form, "listing": listing, "photos": photos, "nav_current": "listings"},
     )
