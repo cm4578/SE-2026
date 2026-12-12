@@ -1,0 +1,50 @@
+{% extends "admin/delete_selected_confirmation.html" %}
+{% load l10n %}
+{% block breadcrumbs %}
+    <ol class="breadcrumbs">
+        <li>
+            <a href="{% url 'admin:index' %}">首頁</a>
+        </li>
+        <li>
+            <a href="{% url 'admin:accounts_user_changelist' %}">使用者</a>
+        </li>
+        <li aria-current="page">{{ title }}</li>
+    </ol>
+{% endblock %}
+{% block content %}
+    {% if blocked %}
+        <p class="errornote">{{ blocked }}</p>
+    {% else %}
+        <p>確定要刪除以下帳號嗎？刪除後將無法登入。上架中的刊登會下架，既有訂單會保留。</p>
+    {% endif %}
+    <ul>
+        {% for target in targets %}
+            <li>
+                {{ target.email }}
+                {% if not target.deletion_request_id %}（沒有有效申請）{% endif %}
+            </li>
+        {% endfor %}
+    </ul>
+    {% if blocked %}
+        <a href="{% url 'admin:accounts_user_changelist' %}">回使用者清單</a>
+    {% else %}
+        <form method="post">
+            {% csrf_token %}
+            {% if bulk %}<input type="hidden" name="action" value="delete_selected">{% endif %}
+            {% for target in targets %}
+                {% if bulk %}
+                    <input type="hidden"
+                           name="_selected_action"
+                           value="{{ target.pk|unlocalize }}">
+                {% endif %}
+                <input type="hidden"
+                       name="request_{{ target.pk|unlocalize }}"
+                       value="{{ target.deletion_request_id }}">
+            {% endfor %}
+            <input type="hidden" name="post" value="yes">
+            <input type="submit" value="確認刪除帳號">
+            <a href="{% url 'admin:accounts_user_changelist' %}"
+               class="button cancel-link">取消</a>
+        </form>
+    {% endif %}
+{% endblock %}

@@ -79,7 +79,11 @@ class User(AbstractUser):
         ]
 
     def __str__(self) -> str:
-        return self.email
+        return self.display_name if self.is_deleted else self.email
+
+    @property
+    def display_name(self) -> str:
+        return "已刪除的使用者" if self.is_deleted else self.nickname
 
     def can_trade(self) -> bool:
         """新交易須驗證 Email。申請刪除中或已刪除的帳號不能發起新交易。"""
@@ -146,7 +150,7 @@ class EmailVerificationManager(models.Manager):
         verification = (
             self.select_related("user").filter(token_hash=hash_token(token)).first()
         )
-        if verification is None:
+        if verification is None or verification.user.is_deleted:
             return VerificationResult.INVALID
         if verification.used_at is not None:
             return VerificationResult.USED
@@ -162,11 +166,16 @@ class EmailVerificationManager(models.Manager):
             # SQLite 會忽略 select_for_update()，改用有條件的更新，
             # 確保同時開啟同一個連結或剛好重寄時，連結只會成功使用一次。
             claimed = self.filter(
-                pk=verification.pk, used_at__isnull=True, replaced_at__isnull=True
+                pk=verification.pk,
+                user__is_deleted=False,
+                used_at__isnull=True,
+                replaced_at__isnull=True,
             ).update(used_at=now)
             if not claimed:
                 return self.verify(token)
-            User.objects.filter(pk=verification.user_id).update(email_verified=True)
+            User.objects.filter(pk=verification.user_id, is_deleted=False).update(
+                email_verified=True
+            )
         return VerificationResult.VERIFIED
 
 

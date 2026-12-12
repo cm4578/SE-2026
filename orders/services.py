@@ -13,6 +13,18 @@ from .models import Order, Shipment
 RECIPIENT_FIELDS = ("recipient_name", "phone", "pickup_store", "address")
 
 
+def my_orders(user):
+    return Order.objects.filter(Q(buyer=user) | Q(listing__seller=user))
+
+
+def has_open_orders(user):
+    return (
+        my_orders(user)
+        .exclude(status__in=[Order.Status.COMPLETED, Order.Status.CANCELLED])
+        .exists()
+    )
+
+
 class OrderRejected(Exception):
     """這個帳號不能為這筆刊登下單。"""
 
