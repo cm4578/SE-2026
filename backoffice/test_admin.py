@@ -162,3 +162,73 @@ class UserDeletionLogTests(TestCase):
         self.assertEqual(User.objects.filter(pk__in=targets).count(), 2)
         self.assertFalse(AdminLog.objects.exists())
         self.assertFalse(LogEntry.objects.exists())
+
+
+class UserActivationLogTests(TestCase):
+    """後台切換帳號的啟用狀態（is_active）也要留紀錄（Q101）。"""
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser("admin@example.com")
+        self.client.force_login(self.admin)
+        self.member = User.objects.create_user(
+            "member@example.com", nickname="小林的書櫃"
+        )
+
+    def save_member(self, *, is_active):
+        data = {
+            "nickname": "小林的書櫃",
+            "date_joined_0": "2026-12-01",
+            "date_joined_1": "12:00:00",
+        }
+        if is_active:
+            data["is_active"] = "on"
+        url = reverse("admin:accounts_user_change", args=[self.member.pk])
+        return self.client.post(url, data)
+
+    def assert_activation_log(self, action, before_state, after_state):
+        log = AdminLog.objects.get()
+        self.assertEqual(log.actor_account, self.admin.email)
+        self.assertEqual(log.action, action)
+        self.assertEqual(log.target_type, "使用者")
+        self.assertEqual(log.target_id, self.member.pk)
+        self.assertEqual(log.result, "成功")
+        self.assertEqual(
+            (log.before_state, log.after_state), (before_state, after_state)
+        )
+
+    def test_deactivating_user_records_log(self):
+        response = self.save_member(is_active=False)
+
+        self.assertRedirects(response, reverse("admin:accounts_user_changelist"))
+        self.member.refresh_from_db()
+        self.assertFalse(self.member.is_active)
+        self.assert_activation_log("停用帳號", "啟用", "停用")
+
+    def test_activating_user_records_log(self):
+        User.objects.filter(pk=self.member.pk).update(is_active=False)
+
+        response = self.save_member(is_active=True)
+
+        self.assertRedirects(response, reverse("admin:accounts_user_changelist"))
+        self.member.refresh_from_db()
+        self.assertTrue(self.member.is_active)
+        self.assert_activation_log("啟用帳號", "停用", "啟用")
+
+    def test_saving_without_activation_change_records_nothing(self):
+        response = self.save_member(is_active=True)
+
+        self.assertRedirects(response, reverse("admin:accounts_user_changelist"))
+        self.assertFalse(AdminLog.objects.exists())
+
+    def test_activation_change_rolls_back_when_log_fails(self):
+        with patch(
+            "accounts.admin.record_admin_action",
+            side_effect=RuntimeError("紀錄寫入失敗"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "紀錄寫入失敗"):
+                self.save_member(is_active=False)
+
+        self.member.refresh_from_db()
+        self.assertTrue(self.member.is_active)
+        self.assertFalse(AdminLog.objects.exists())
+        self.assertFalse(LogEntry.objects.exists())

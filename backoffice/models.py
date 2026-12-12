@@ -5,6 +5,9 @@ class AdminLog(models.Model):
     class Action(models.TextChoices):
         SUSPEND_USER = "停權", "停權"
         UNSUSPEND_USER = "解除停權", "解除停權"
+        # is_active 控制能否登入，和 Q25 的停權不同，另列兩種類型（Q101）。
+        DEACTIVATE_USER = "停用帳號", "停用帳號"
+        ACTIVATE_USER = "啟用帳號", "啟用帳號"
         DELETE_USER = "刪除帳號", "刪除帳號"
         REMOVE_LISTING = "下架刊登", "下架刊登"
         LIFT_RESTRICTION = "解除下架限制", "解除下架限制"

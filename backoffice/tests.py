@@ -37,10 +37,12 @@ class RecordAdminActionTests(TestCase):
     def setUp(self):
         self.actor = User.objects.create_superuser("admin@example.com")
 
-    def test_records_all_eight_admin_actions(self):
+    def test_records_all_admin_actions(self):
         cases = [
             ("停權", "使用者", "正常", "停權"),
             ("解除停權", "使用者", "停權", "正常"),
+            ("停用帳號", "使用者", "啟用", "停用"),
+            ("啟用帳號", "使用者", "停用", "啟用"),
             ("刪除帳號", "使用者", "啟用", "已刪除"),
             ("下架刊登", "刊登", "上架中", "已下架"),
             ("解除下架限制", "刊登", "限制中", "已解除"),

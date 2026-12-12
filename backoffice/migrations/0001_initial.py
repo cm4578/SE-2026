@@ -18,7 +18,7 @@ class Migration(migrations.Migration):
                 ('actor_id', models.PositiveBigIntegerField(verbose_name='操作者編號')),
                 ('actor_account', models.EmailField(max_length=254, verbose_name='操作者帳號')),
                 ('created_at', models.DateTimeField(auto_now_add=True, verbose_name='操作時間')),
-                ('action', models.CharField(choices=[('停權', '停權'), ('解除停權', '解除停權'), ('刪除帳號', '刪除帳號'), ('下架刊登', '下架刊登'), ('解除下架限制', '解除下架限制'), ('編輯分類', '編輯分類'), ('推進物流', '推進物流'), ('裁決爭議', '裁決爭議')], max_length=6, verbose_name='操作類型')),
+                ('action', models.CharField(choices=[('停權', '停權'), ('解除停權', '解除停權'), ('停用帳號', '停用帳號'), ('啟用帳號', '啟用帳號'), ('刪除帳號', '刪除帳號'), ('下架刊登', '下架刊登'), ('解除下架限制', '解除下架限制'), ('編輯分類', '編輯分類'), ('推進物流', '推進物流'), ('裁決爭議', '裁決爭議')], max_length=6, verbose_name='操作類型')),
                 ('target_type', models.CharField(verbose_name='對象類型')),
                 ('target_id', models.PositiveBigIntegerField(verbose_name='對象編號')),
                 ('result', models.TextField(verbose_name='操作結果')),

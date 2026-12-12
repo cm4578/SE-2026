@@ -61,6 +61,12 @@ class UserAdmin(BaseUserAdmin):
         # 舊地址的驗證狀態，寄到舊地址的驗證連結也還能用，所以只能查看。
         return [*readonly_fields, "email"]
 
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        # 切換 is_active（能否登入）要留紀錄（Q101）。新增帳號的表單沒有這個欄位。
+        if change and "is_active" in form.changed_data:
+            _record_activation_change(request.user, obj)
+
     def delete_model(self, request, obj):
         # Django 刪除物件後會清空主鍵。
         user_id = obj.pk
@@ -83,4 +89,20 @@ def _record_user_deletion(actor: User, user_id: int, is_active: bool) -> None:
         result="成功",
         before_state="啟用" if is_active else "停用",
         after_state="已刪除",
+    )
+
+
+def _record_activation_change(actor: User, user: User) -> None:
+    record_admin_action(
+        actor=actor,
+        action=(
+            AdminLog.Action.ACTIVATE_USER
+            if user.is_active
+            else AdminLog.Action.DEACTIVATE_USER
+        ),
+        target_type="使用者",
+        target_id=user.pk,
+        result="成功",
+        before_state="停用" if user.is_active else "啟用",
+        after_state="啟用" if user.is_active else "停用",
     )
