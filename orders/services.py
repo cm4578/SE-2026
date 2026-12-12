@@ -46,7 +46,50 @@ class NotOrderSeller(Exception):
 
 
 class OrderNotPendingShipment(Exception):
-    """訂單已經不是「待出貨」，不能標記出貨。"""
+    """訂單已經不是「待出貨」，不能標記出貨或自行取消。"""
+
+
+class NotOrderParty(Exception):
+    """只有這筆訂單的買家或賣家能取消。"""
+
+
+class MissingCancellationReason(ValueError):
+    """手動取消必須填寫非空白原因。"""
+
+
+class CancellationFailed(Exception):
+    """刊登無法從「交易中」回到「上架中」，整筆取消必須撤回。"""
+
+
+def cancel_order(order: Order, user, reason: str) -> None:
+    """取消待出貨的訂單，並在同一筆交易內恢復刊登。"""
+    if user.pk == order.buyer_id:
+        source = Order.CancellationSource.BUYER
+    elif user.pk == order.listing.seller_id:
+        source = Order.CancellationSource.SELLER
+    else:
+        raise NotOrderParty
+    reason = reason.strip()
+    if not reason:
+        raise MissingCancellationReason
+
+    with transaction.atomic():
+        # 和標記出貨競爭同一個「待出貨」狀態，只有先更新的一方能繼續。
+        cancelled = Order.objects.filter(
+            pk=order.pk, status=Order.Status.PENDING_SHIPMENT
+        ).update(
+            status=Order.Status.CANCELLED,
+            cancelled_by=source,
+            cancellation_reason=reason,
+            cancelled_at=timezone.now(),
+        )
+        if not cancelled:
+            raise OrderNotPendingShipment
+        released = Listing.objects.filter(pk=order.listing_id, status="交易中").update(
+            status="上架中"
+        )
+        if not released:
+            raise CancellationFailed
 
 
 def ship_order(order: Order, seller) -> Shipment:
