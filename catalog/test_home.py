@@ -179,6 +179,26 @@ class LatestListingsTests(TestCase):
             self.titles(response), ["軟體工程下冊", "軟體工程中冊", "軟體工程上冊"]
         )
 
+    def test_home_has_search_form(self):
+        response = self.client.get(HOME)
+
+        self.assertContains(response, 'role="search"')
+        self.assertContains(response, 'method="get"')
+        self.assertContains(response, "書名、作者或 ISBN")
+        self.assertContains(response, 'type="search"')
+        self.assertContains(response, 'name="q"')
+
+    def test_empty_search_results_keep_query(self):
+        self.create_listing("資料結構", 1)
+
+        response = self.client.get(HOME, {"q": '  C++ & "Python"  '})
+
+        self.assertContains(response, "搜尋結果")
+        self.assertContains(response, "找不到符合條件的刊登")
+        self.assertContains(response, 'value="  C++ &amp; &quot;Python&quot;  "')
+        self.assertNotContains(response, "目前還沒有刊登")
+        self.assertNotContains(response, "看更多刊登")
+
     def test_load_more_preserves_search(self):
         for minute in range(1, 14):
             self.create_listing(f"C++ & Python 第{minute}冊", minute)
