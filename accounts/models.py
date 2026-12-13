@@ -104,7 +104,8 @@ class User(AbstractUser):
 
         其他模組透過這個方法判斷賣家資格，不直接讀帳號欄位。
         目前由 can_trade() 檢查 Email 驗證、刪除申請及已刪除狀態（#14）。
-        新增停權（#29）等條件時，須同步更新 UserManager.eligible_sellers()。
+        新增停權（#29）時，須同步更新 UserManager.eligible_sellers() 與 Listing.PUBLIC。
+        管理員下架限制只適用於個別刊登，由 Listing.PUBLIC 與重新上架時另行檢查。
         """
         return self.can_trade()
 

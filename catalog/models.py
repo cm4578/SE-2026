@@ -56,9 +56,12 @@ class Book(models.Model):
 
 
 class Listing(models.Model):
-    # 申請期間保留刊登狀態，公開查詢與保留庫存都要檢查賣家（Q44）。
+    # 公開查詢與保留庫存都須檢查下架限制與賣家資格（Q44、Q45）。
     PUBLIC = models.Q(
-        status="上架中", seller__deletion_request_id=None, seller__is_deleted=False
+        status="上架中",
+        admin_restricted=False,
+        seller__deletion_request_id=None,
+        seller__is_deleted=False,
     )
 
     publish_id = models.UUIDField()
@@ -70,15 +73,24 @@ class Listing(models.Model):
     shipping = models.JSONField()
     payment = models.JSONField()
     status = models.CharField(
+        "狀態",
         max_length=3,
         choices=[(s, s) for s in ("上架中", "交易中", "已售出", "已下架")],
         default="上架中",
+    )
+    admin_restricted = models.BooleanField(
+        "管理員下架限制", default=False, editable=False
+    )
+    admin_removal_reason = models.TextField(
+        "最近一次管理員下架原因", blank=True, editable=False
     )
     published_at = models.DateTimeField(auto_now_add=True)
     # 書況、照片或交易條件變動後，不能用編輯前的資料成立訂單。
     revision = models.PositiveBigIntegerField(default=0, editable=False)
 
     class Meta:
+        verbose_name = "刊登"
+        verbose_name_plural = "刊登"
         constraints = [
             models.UniqueConstraint(
                 fields=["seller", "publish_id"], name="unique_seller_publish_id"
