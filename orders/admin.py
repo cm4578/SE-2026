@@ -1,7 +1,18 @@
-from django.contrib import admin
+import logging
+
+from django.contrib import admin, messages
+from django.db import DatabaseError, transaction
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import path
+from django.views.decorators.http import require_POST
+
+from backoffice.models import AdminLog
+from backoffice.services import record_admin_action
 
 from .models import Order, Shipment
-from .services import sync_shipments
+from .services import advance_shipment, sync_shipments
+
+logger = logging.getLogger(__name__)
 
 
 @admin.register(Shipment)
@@ -47,3 +58,52 @@ class ShipmentAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+    def get_urls(self):
+        advance = path(
+            "<int:pk>/advance/",
+            self.admin_site.admin_view(require_POST(self.advance)),
+            name="orders_shipment_advance",
+        )
+        return [advance, *super().get_urls()]
+
+    def advance(self, request, pk):
+        try:
+            shipment = get_object_or_404(self.get_queryset(request), pk=pk)
+            status = _advance_and_log(
+                shipment, request.user, request.POST.get("expected_status")
+            )
+        except DatabaseError:
+            logger.exception("推進物流失敗")
+            self.message_user(request, "推進物流失敗，請稍後再試。", messages.ERROR)
+        else:
+            if status:
+                self.message_user(
+                    request, f"物流已推進至「{status}」。", messages.SUCCESS
+                )
+            else:
+                self.message_user(
+                    request,
+                    "無法推進物流，請確認目前的訂單和物流狀態。",
+                    messages.ERROR,
+                )
+        return redirect("admin:orders_shipment_change", pk)
+
+
+@transaction.atomic
+def _advance_and_log(shipment, actor, expected_status):
+    next_status = shipment.next_status
+    if shipment.status != expected_status or not next_status:
+        return None
+    if not advance_shipment(shipment):
+        return None
+    record_admin_action(
+        actor=actor,
+        action=AdminLog.Action.ADVANCE_SHIPMENT,
+        target_type="物流",
+        target_id=shipment.pk,
+        result="成功",
+        before_state=shipment.status,
+        after_state=next_status,
+    )
+    return next_status
