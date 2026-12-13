@@ -2,6 +2,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
+from django.contrib.messages import get_messages
 from django.core.files.storage import default_storage
 from django.http import QueryDict
 from django.test import TestCase, override_settings
@@ -128,6 +129,61 @@ class ManageListingTests(TestCase):
             self.assertEqual(self.listing.status, "已下架")
             self.assertNotContains(page, self.url("relist"))
             self.assertContains(page, "目前無法重新上架")
+
+    def assert_relist_rejected_after_check(self, **changes):
+        Listing.objects.update(status="已下架")
+        can_sell = get_user_model().can_sell
+
+        def check_then_change(seller):
+            eligible = can_sell(seller)
+            get_user_model().objects.filter(pk=seller.pk).update(**changes)
+            return eligible
+
+        with patch.object(get_user_model(), "can_sell", check_then_change):
+            response = self.client.post(self.url("relist"))
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, "已下架")
+        notices = [str(message) for message in get_messages(response.wsgi_request)]
+        self.assertEqual(notices, ["目前無法重新上架。"])
+
+    def test_deletion_requested_during_relist(self):
+        self.assert_relist_rejected_after_check(deletion_request_id=uuid4())
+
+    def test_seller_deleted_during_relist(self):
+        self.assert_relist_rejected_after_check(is_deleted=True, is_active=False)
+
+    def test_email_verification_lost_during_relist(self):
+        self.assert_relist_rejected_after_check(email_verified=False)
+
+    def test_relist_blocked_until_deletion_request_withdrawn(self):
+        Listing.objects.update(status="已下架")
+        manage, relist = self.url("manage"), self.url("relist")
+        self.client.post(reverse("accounts:request_deletion"))
+        self.assertNotContains(self.client.get(manage), relist)
+        self.assertContains(self.client.post(relist, follow=True), "目前無法重新上架。")
+        self.seller.refresh_from_db()
+        self.client.post(
+            reverse(
+                "accounts:withdraw_deletion", args=[self.seller.deletion_request_id]
+            )
+        )
+        self.assertContains(self.client.get(manage), f'action="{relist}"')
+        self.assertContains(self.client.post(relist, follow=True), "已重新上架")
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, "上架中")
+
+    def test_pending_seller_can_edit_and_unlist(self):
+        self.client.post(reverse("accounts:request_deletion"))
+        manage, unlist = self.url("manage"), self.url("unlist")
+        page = self.client.get(manage)
+        self.assertContains(page, self.url("edit"))
+        self.assertContains(page, f'action="{unlist}"')
+        self.assertRedirects(self.edit(), manage)
+        self.listing.refresh_from_db()
+        self.assertEqual((self.listing.price, self.listing.status), (50, "上架中"))
+        self.assertContains(self.client.post(unlist, follow=True), "已下架")
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, "已下架")
 
     def test_status_actions_are_private_and_never_unlock_orders(self):
         for action, status in (("unlist", "上架中"), ("relist", "已下架")):

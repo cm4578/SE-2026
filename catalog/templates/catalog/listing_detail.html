@@ -54,8 +54,7 @@
                             disabled
                             aria-describedby="buy-note"
                             class="h-11 w-full rounded-base bg-disabled px-4 font-medium text-fg-disabled lg:w-40">下單</button>
-                    <p id="buy-note"
-                       class="mt-2 text-sm text-body-subtle">{% if user.pk == listing.seller_id %}這是你的刊登{% else %}驗證 Email 後才能下單{% endif %}</p>
+                    <p id="buy-note" class="mt-2 text-sm text-body-subtle">{% if user.pk == listing.seller_id %}這是你的刊登{% elif user.deletion_request_id %}申請刪除帳號期間不能下單{% else %}驗證 Email 後才能下單{% endif %}</p>
                 {% else %}
                     <a href="{% url 'orders:create' listing.pk %}"
                        class="inline-flex h-11 w-full items-center justify-center rounded-base bg-brand px-4 font-medium text-white hover:bg-brand-strong lg:w-40">下單</a>

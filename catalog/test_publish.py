@@ -10,7 +10,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from PIL import Image, ImageCms, PngImagePlugin
 
-from catalog.forms import validate_image
+from catalog.forms import PublishForm, validate_image
 from catalog.models import Book, Category, Listing
 
 
@@ -63,6 +63,27 @@ class PublishTests(TestCase):
             self.assertContains(response, "驗證 Email 後才能發布刊登")
             self.assertNotContains(response, 'name="title"')
         self.assertFalse(Listing.objects.exists())
+
+    def test_deletion_requested_while_validating_publish_form(self):
+        validate = PublishForm.is_valid
+
+        def request_then_validate(form):
+            self.client.post(reverse("accounts:request_deletion"))
+            return validate(form)
+
+        with patch.object(PublishForm, "is_valid", request_then_validate):
+            response = self.publish()
+        self.assertFalse(Listing.objects.exists())
+        self.assertFalse(Book.objects.exists())
+        for page in (response, self.client.get(self.url), self.publish()):
+            self.assertContains(page, "申請刪除帳號期間不能發布刊登")
+            self.assertNotContains(page, 'name="title"')
+        self.user.refresh_from_db()
+        self.client.post(
+            reverse("accounts:withdraw_deletion", args=[self.user.deletion_request_id])
+        )
+        self.assertEqual(self.publish().status_code, 302)
+        self.assertEqual(Listing.objects.get().seller, self.user)
 
     def test_seller_eligibility_comes_from_accounts(self):
         # 帳號的 Email 已驗證，但帳號模組判斷不能賣書時，仍然不能發布。
