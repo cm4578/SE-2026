@@ -16,7 +16,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from accounts.models import User
 from config.notices import pop_notice
 from orders.models import Order
-from orders.services import sync_shipping_deadlines
+from orders.services import sync_orders, sync_shipping_deadlines
 
 from .forms import (
     EditListingForm,
@@ -252,9 +252,7 @@ def isbn_match(request):
 def owned_listing(request, pk):
     if not request.user.is_authenticated:
         raise Http404
-    sync_shipping_deadlines(
-        Order.objects.filter(listing_id=pk, listing__seller=request.user)
-    )
+    sync_orders(Order.objects.filter(listing_id=pk, listing__seller=request.user))
     return get_object_or_404(
         Listing.objects.select_related("book__category", "seller"),
         pk=pk,
@@ -311,7 +309,7 @@ def listing_detail(request, pk, managing=False):
 @login_required
 @require_GET
 def my_listings(request):
-    sync_shipping_deadlines(Order.objects.filter(listing__seller=request.user))
+    sync_orders(Order.objects.filter(listing__seller=request.user))
     listings = (
         Listing.objects.filter(seller=request.user)
         .select_related("book")

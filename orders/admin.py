@@ -10,7 +10,7 @@ from backoffice.models import AdminLog
 from backoffice.services import record_admin_action
 
 from .models import Order, Shipment
-from .services import advance_shipment, sync_shipments
+from .services import advance_shipment, sync_orders
 
 logger = logging.getLogger(__name__)
 
@@ -34,13 +34,17 @@ class ShipmentAdmin(admin.ModelAdmin):
         return super().get_queryset(request).select_related("order")
 
     def changelist_view(self, request, extra_context=None):
-        if request.method == "GET":
-            sync_shipments(Order.objects.all())
+        if request.method == "GET" and self.has_view_or_change_permission(request):
+            sync_orders(Order.objects.all())
         return super().changelist_view(request, extra_context)
 
     def change_view(self, request, object_id, form_url="", extra_context=None):
-        if request.method == "GET" and object_id.isdecimal():
-            sync_shipments(Order.objects.filter(shipment__pk=object_id))
+        if (
+            request.method == "GET"
+            and object_id.isdecimal()
+            and self.has_view_or_change_permission(request)
+        ):
+            sync_orders(Order.objects.filter(shipment__pk=object_id))
         return super().change_view(request, object_id, form_url, extra_context)
 
     @admin.display(description="物流編號")
