@@ -140,6 +140,7 @@ class ManageListingTests(TestCase):
         manage, relist = self.url("manage"), self.url("relist")
         page = self.client.get(manage)
         self.assertContains(page, "管理員已下架這筆刊登，解除限制後才能重新上架。")
+        self.assertContains(page, "下架原因：書況不符")
         self.assertNotContains(page, relist)
         self.assertRedirects(self.edit(admin_restricted=""), manage)
         self.assertContains(self.client.post(relist, follow=True), "目前無法重新上架。")

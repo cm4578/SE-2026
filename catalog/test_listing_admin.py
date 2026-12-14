@@ -86,6 +86,22 @@ class ListingAdminTests(TestCase):
         self.assertEqual(AdminLog.objects.count(), 1)
         self.assertEqual(LogEntry.objects.count(), 1)
 
+    def test_every_removal_reason_stays_in_history(self):
+        seller = Client()
+        seller.force_login(self.seller)
+        self.client.post(self.url, self.remove)
+        self.client.post(self.url, self.lift)
+        seller.post(self.relist)
+        self.client.post(self.url, self.remove | {"reason": "照片不符"})
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.admin_removal_reason, "照片不符")
+        self.assertContains(seller.get(self.manage), "下架原因：照片不符")
+        history = self.client.get(
+            reverse("admin:catalog_listing_history", args=[self.listing.pk])
+        )
+        for message in ("下架刊登：書況不符", "解除下架限制", "下架刊登：照片不符"):
+            self.assertContains(history, message)
+
     def test_non_sale_status_preserves_listing_and_order(self):
         for status, order_status in (
             ("交易中", Order.Status.PENDING_SHIPMENT),
@@ -193,7 +209,9 @@ class ListingAdminTests(TestCase):
         self.assertFalse(self.listing.admin_restricted)
         self.assertEqual(self.listing.admin_removal_reason, "書況不符")
         self.client.force_login(self.seller)
-        self.assertContains(self.client.get(self.manage), self.relist)
+        page = self.client.get(self.manage)
+        self.assertContains(page, self.relist)
+        self.assertNotContains(page, "書況不符")
         self.assertContains(self.client.post(self.relist, follow=True), "已重新上架")
         self.assertContains(self.client.get("/"), self.listing.book.title)
 
@@ -236,6 +254,7 @@ class ListingAdminTests(TestCase):
     def test_remove_listing_restricts_and_logs_only_requested_changes(self):
         page = self.client.get(self.url)
         self.assertContains(page, "下架原因")
+        self.assertContains(page, "賣家會看到這段原因。")
         self.assertContains(page, 'value="remove"')
         self.assertNotContains(page, 'value="lift"')
         response = self.client.post(
@@ -250,6 +269,9 @@ class ListingAdminTests(TestCase):
         self.assertEqual(self.listing.admin_removal_reason, "書況不符")
         self.assertContains(self.client.get(self.url), "書況不符")
         self.assert_log("下架刊登", "上架中", "已下架")
+        self.assertEqual(
+            LogEntry.objects.get().get_change_message(), "下架刊登：書況不符"
+        )
 
     def assert_log(self, action, before, after):
         log = AdminLog.objects.get(action=action)

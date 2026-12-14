@@ -119,5 +119,7 @@ class ListingAdmin(admin.ModelAdmin):
             before_state=before,
             after_state=after,
         )
-        self.log_change(request, listing, action.label)
+        # 刊登只保存最近一次原因，每次下架的原因留在這筆刊登的歷史紀錄（Q110）。
+        message = f"{action.label}：{reason}" if operation == "remove" else action.label
+        self.log_change(request, listing, message)
         return True

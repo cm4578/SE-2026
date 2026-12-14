@@ -17,7 +17,12 @@
         <fieldset class="module aligned">
             <div class="form-row">
                 <label class="required" for="id_reason">下架原因（必填）</label>
-                <textarea id="id_reason" name="reason" rows="3" required></textarea>
+                <textarea id="id_reason"
+                          name="reason"
+                          rows="3"
+                          required
+                          aria-describedby="id_reason_helptext"></textarea>
+                <div class="help" id="id_reason_helptext">賣家會看到這段原因。</div>
             </div>
         </fieldset>
         <div class="submit-row">
