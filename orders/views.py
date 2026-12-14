@@ -23,6 +23,7 @@ from .forms import CancelOrderForm, OrderForm
 from .models import Order
 from .services import (
     CancellationFailed,
+    CompletionFailed,
     ListingUnavailable,
     NotOrderParty,
     NotOrderSeller,
@@ -30,6 +31,7 @@ from .services import (
     OrderRejected,
     cancel_order,
     cancellation_source,
+    confirm_receipt,
     my_orders,
     place_order,
     ship_order,
@@ -186,7 +188,7 @@ def order_list(request):
 def login_required_to_detail(view):
     """未登入時先登入，登入後回到訂單詳情。
 
-    出貨與取消只接受 POST。用 `login_required` 的話，登入後會用 GET 開啟原網址，
+    訂單操作只接受 POST。用 `login_required` 的話，登入後會用 GET 開啟原網址，
     得到 405。
     """
 
@@ -217,6 +219,22 @@ def order_ship(request, pk):
         messages.error(request, "標記出貨失敗，請稍後再試。", extra_tags=tag)
     else:
         messages.success(request, "已標記出貨", extra_tags=tag)
+    return redirect("orders:detail", pk=pk)
+
+
+@login_required_to_detail
+@require_POST
+def order_confirm_receipt(request, pk):
+    orders = Order.objects.filter(pk=pk, buyer=request.user)
+    try:
+        sync_orders(orders)
+        order = get_object_or_404(orders.select_related("shipment"))
+        confirm_receipt(order)
+    except (CompletionFailed, DatabaseError):
+        logger.exception("訂單 %s 確認收貨失敗", pk)
+        messages.error(
+            request, "確認收貨失敗，請稍後再試。", extra_tags=order_notice_tag(pk)
+        )
     return redirect("orders:detail", pk=pk)
 
 

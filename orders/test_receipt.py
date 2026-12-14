@@ -1,6 +1,7 @@
 from datetime import timedelta
 from unittest.mock import patch
 
+from django.contrib.messages import get_messages
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -8,7 +9,7 @@ from django.utils import timezone
 from . import services
 from .models import Order, Shipment
 from .test_ship import ShipTestData
-from .tests import PICKUP, create_listing
+from .tests import PICKUP, create_listing, create_user
 
 
 @override_settings(
@@ -29,6 +30,7 @@ class ReceiptTests(ShipTestData):
         with patch("django.utils.timezone.now", return_value=shipped_at):
             services.ship_order(self.order, self.seller)
         self.detail = reverse("orders:detail", args=[self.order.pk])
+        self.url = reverse("orders:confirm_receipt", args=[self.order.pk])
         self.client.force_login(self.buyer)
 
     def assert_completed(self, at):
@@ -122,6 +124,123 @@ class ReceiptTests(ShipTestData):
         self.assertEqual(self.order.status, Order.Status.DISPUTED)
         self.assertIsNone(self.order.completed_at)
         self.assertEqual(self.listing.status, "交易中")
+
+    def test_buyer_confirms_once_before_deadline(self):
+        self.client.get(self.detail)
+        now = self.deadline - timedelta(seconds=1)
+        with patch("django.utils.timezone.now", return_value=now):
+            self.assertRedirects(self.client.post(self.url), self.detail)
+        with patch("django.utils.timezone.now", return_value=self.deadline):
+            self.client.post(self.url, follow=True)
+        self.assert_completed(now)
+
+    def test_post_catches_up_pickup_before_deadline(self):
+        now = self.deadline - timedelta(seconds=1)
+        with patch("django.utils.timezone.now", return_value=now):
+            response = self.client.post(self.url)
+        self.assertRedirects(response, self.detail, fetch_redirect_response=False)
+        self.assert_completed(now)
+
+    def test_post_catches_up_pickup_at_deadline(self):
+        with patch("django.utils.timezone.now", return_value=self.deadline):
+            response = self.client.post(self.url)
+        self.assertRedirects(response, self.detail, fetch_redirect_response=False)
+        self.assert_completed(self.deadline)
+        self.assertEqual(list(get_messages(response.wsgi_request)), [])
+
+    def test_late_post_uses_deadline(self):
+        self.client.get(self.detail)
+        with patch(
+            "django.utils.timezone.now", return_value=self.deadline + timedelta(hours=1)
+        ):
+            self.client.post(self.url)
+        self.assert_completed(self.deadline)
+
+    def test_only_buyer_can_post(self):
+        self.client.get(self.detail)
+        self.assertEqual(self.client.get(self.url).status_code, 405)
+        self.client.logout()
+        self.assertRedirects(
+            self.client.post(self.url),
+            f"{reverse('accounts:login')}?next={self.detail}",
+            fetch_redirect_response=False,
+        )
+        for user in (self.seller, create_user("other@example.test")):
+            self.client.force_login(user)
+            self.assertEqual(self.client.post(self.url).status_code, 404)
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.AWAITING_RECEIPT)
+
+    def test_stale_confirmation_cannot_change_other_states(self):
+        self.client.get(self.detail)
+        self.order.refresh_from_db()
+        for status in Order.Status:
+            if status == Order.Status.AWAITING_RECEIPT:
+                continue
+            with self.subTest(status=status):
+                Order.objects.filter(pk=self.order.pk).update(status=status)
+                services.confirm_receipt(self.order)
+                current = Order.objects.get(pk=self.order.pk)
+                self.assertEqual(current.status, status)
+                self.assertIsNone(current.completed_at)
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.status, "交易中")
+
+    def assert_first_completion_wins(self, *, manual_first):
+        self.client.get(self.detail)
+        orders = Order.objects.filter(pk=self.order.pk)
+        manual_at = self.deadline - timedelta(seconds=1)
+        # 兩方都讀完待確認收貨的訂單後，才依指定順序執行實際寫入。
+        with patch.object(services, "_complete_order") as complete:
+            with patch("django.utils.timezone.now", return_value=manual_at):
+                services.confirm_receipt(orders.select_related("shipment").get())
+            with patch("django.utils.timezone.now", return_value=self.deadline):
+                services.sync_orders(orders)
+        manual, automatic = complete.call_args_list
+        first, second = (manual, automatic) if manual_first else (automatic, manual)
+        expected = manual_at if manual_first else self.deadline
+        services._complete_order(*first.args)
+        self.assert_completed(expected)
+        with patch("orders.services.Listing.objects.filter") as listings:
+            services._complete_order(*second.args)
+            listings.assert_not_called()
+        self.assert_completed(expected)
+
+    def test_manual_completion_wins_race(self):
+        self.assert_first_completion_wins(manual_first=True)
+
+    def test_auto_completion_wins_race(self):
+        self.assert_first_completion_wins(manual_first=False)
+
+    def test_failed_sale_rolls_back_completion(self):
+        self.client.get(self.detail)
+        self.listing.status = "已下架"
+        self.listing.save(update_fields=["status"])
+        with self.assertLogs("orders.views", level="ERROR"):
+            response = self.client.post(self.url, follow=True)
+        self.assertContains(response, "確認收貨失敗")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.AWAITING_RECEIPT)
+        self.assertIsNone(self.order.completed_at)
+
+    def test_receipt_action_and_completion_time(self):
+        response = self.client.get(self.detail)
+        self.assertContains(response, f'action="{self.url}"')
+        self.assertContains(response, ">確認收貨</button>")
+        self.client.force_login(self.seller)
+        self.assertNotContains(self.client.get(self.detail), self.url)
+        with patch("django.utils.timezone.now", return_value=self.deadline):
+            for user in (self.buyer, self.seller):
+                self.client.force_login(user)
+                detail = self.client.get(self.detail)
+                self.assertNotContains(detail, self.url)
+                stamp = timezone.localtime(self.deadline).strftime("%Y/%m/%d %H:%M")
+                for response, count in (
+                    (detail, 1),
+                    (self.client.get(reverse("orders:list")), 2),
+                ):
+                    self.assertContains(response, ">訂單完成</span>", count=count)
+                    self.assertContains(response, f"完成時間：{stamp}", count=count)
 
     def test_failed_auto_sale_keeps_list_available(self):
         other = services.place_order(create_listing(self.seller), self.buyer, PICKUP)

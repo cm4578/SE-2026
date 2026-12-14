@@ -280,3 +280,12 @@ def sync_orders(orders: QuerySet[Order], *, now: datetime | None = None) -> None
                 order.pk,
                 order.listing_id,
             )
+
+
+def confirm_receipt(order: Order) -> None:
+    if order.status != Order.Status.AWAITING_RECEIPT or not hasattr(order, "shipment"):
+        return
+    deadline = receipt_deadline(order.shipment)
+    if deadline is not None:
+        # 買家從舊頁面送出時，可能已到自動完成的時間。
+        _complete_order(order, min(timezone.now(), deadline))
