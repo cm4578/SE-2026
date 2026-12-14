@@ -15,6 +15,8 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from accounts.models import User
 from config.notices import pop_notice
+from orders.models import Order
+from orders.services import sync_shipping_deadlines
 
 from .forms import (
     EditListingForm,
@@ -43,6 +45,7 @@ def requested_page(value) -> int:
 
 
 def public_listings(query):
+    sync_shipping_deadlines(Order.objects.all())
     listings = Listing.objects.filter(Listing.PUBLIC)
     if query:
         match = Q(book__title__icontains=query) | Q(book__author__icontains=query)
@@ -249,6 +252,9 @@ def isbn_match(request):
 def owned_listing(request, pk):
     if not request.user.is_authenticated:
         raise Http404
+    sync_shipping_deadlines(
+        Order.objects.filter(listing_id=pk, listing__seller=request.user)
+    )
     return get_object_or_404(
         Listing.objects.select_related("book__category", "seller"),
         pk=pk,
@@ -262,6 +268,7 @@ def listing_detail(request, pk, managing=False):
     if managing:
         listing = owned_listing(request, pk)
     else:
+        sync_shipping_deadlines(Order.objects.filter(listing_id=pk))
         listing = get_object_or_404(
             Listing.objects.select_related("book__category", "seller").annotate(
                 is_public=Listing.PUBLIC
@@ -304,6 +311,7 @@ def listing_detail(request, pk, managing=False):
 @login_required
 @require_GET
 def my_listings(request):
+    sync_shipping_deadlines(Order.objects.filter(listing__seller=request.user))
     listings = (
         Listing.objects.filter(seller=request.user)
         .select_related("book")

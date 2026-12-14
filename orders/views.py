@@ -34,6 +34,7 @@ from .services import (
     place_order,
     ship_order,
     sync_shipments,
+    sync_shipping_deadlines,
 )
 
 logger = logging.getLogger(__name__)
@@ -71,33 +72,36 @@ def listing_unavailable(request, listing):
 @require_http_methods(["GET", "POST"])
 def order_create(request, listing_pk):
     listing = get_object_or_404(
-        Listing.objects.select_related("book", "seller").annotate(
-            is_public=Listing.PUBLIC
-        ),
-        pk=listing_pk,
+        Listing.objects.select_related("book", "seller"), pk=listing_pk
     )
     # 回到刊登詳細頁說明不能下單的原因（Q73）。
     if request.user.pk == listing.seller_id or not request.user.can_buy():
         return redirect("catalog:listing_detail", pk=listing.pk)
-    if not listing.is_public:
-        if request.method == "POST":
-            return listing_unavailable(request, listing)
-        return render(request, "catalog/unavailable.html")
     saved = saved_recipient(request.user)
     form = OrderForm(request.POST or None, listing=listing, initial=saved)
     # 買家打開下單頁之後賣家改了刊登：訂單不成立，顯示最新內容並提醒買家。
     current = str(listing.revision)
     changed = request.POST.get("revision", current) != current
-    if request.method == "POST":
-        if form.is_valid() and not changed:
-            try:
-                order = place_order(listing, request.user, form.cleaned_data)
-            except ListingUnavailable:
-                return listing_unavailable(request, listing)
-            except OrderRejected:
-                return redirect("catalog:listing_detail", pk=listing.pk)
-            messages.success(request, "已下單", extra_tags=order_notice_tag(order.pk))
-            return redirect("orders:detail", pk=order.pk)
+    if request.method == "POST" and form.is_valid() and not changed:
+        try:
+            order = place_order(listing, request.user, form.cleaned_data)
+        except ListingUnavailable:
+            return listing_unavailable(request, listing)
+        except OrderRejected:
+            return redirect("catalog:listing_detail", pk=listing.pk)
+        messages.success(request, "已下單", extra_tags=order_notice_tag(order.pk))
+        return redirect("orders:detail", pk=order.pk)
+
+    # 成立訂單時由 place_order 同步，只有要顯示表單時才在這裡同步。
+    sync_shipping_deadlines(listing.orders.all())
+    try:
+        listing.refresh_from_db(
+            fields=["status"], from_queryset=Listing.objects.filter(Listing.PUBLIC)
+        )
+    except Listing.DoesNotExist:
+        if request.method == "POST":
+            return listing_unavailable(request, listing)
+        return render(request, "catalog/unavailable.html")
     return render(
         request,
         "orders/checkout.html",
@@ -119,6 +123,7 @@ def order_detail(request, pk):
 
 def render_order_detail(request, pk, cancel_form):
     orders = my_orders(request.user).filter(pk=pk)
+    sync_shipping_deadlines(orders)
     sync_shipments(orders)
     order = get_object_or_404(
         orders.select_related("listing__book", "listing__seller", "buyer", "shipment")
@@ -155,6 +160,7 @@ def order_list(request):
     if status not in Order.Status.values:
         status = ""
     orders = my_orders(request.user)
+    sync_shipping_deadlines(orders)
     sync_shipments(orders)
     if status:
         orders = orders.filter(status=status)
