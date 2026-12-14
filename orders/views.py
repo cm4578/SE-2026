@@ -225,16 +225,18 @@ def order_ship(request, pk):
 @login_required_to_detail
 @require_POST
 def order_confirm_receipt(request, pk):
+    tag = order_notice_tag(pk)
     orders = Order.objects.filter(pk=pk, buyer=request.user)
     try:
         sync_orders(orders)
         order = get_object_or_404(orders.select_related("shipment"))
-        confirm_receipt(order)
+        confirmed = confirm_receipt(order)
     except (CompletionFailed, DatabaseError):
         logger.exception("訂單 %s 確認收貨失敗", pk)
-        messages.error(
-            request, "確認收貨失敗，請稍後再試。", extra_tags=order_notice_tag(pk)
-        )
+        messages.error(request, "確認收貨失敗，請稍後再試。", extra_tags=tag)
+    else:
+        if confirmed:
+            messages.success(request, "已確認收貨", extra_tags=tag)
     return redirect("orders:detail", pk=pk)
 
 

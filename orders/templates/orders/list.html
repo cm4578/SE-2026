@@ -35,9 +35,6 @@
                                 <p class="mt-2 text-sm text-body-subtle tabular-nums">
                                     你是{% if order.buyer_id == user.pk %}買家{% else %}賣家{% endif %}・{{ order.placed_at|date:"Y/m/d H:i" }}
                                 </p>
-                                {% if order.completed_at %}
-                                    <p class="mt-1 text-sm text-body-subtle tabular-nums">完成時間：{{ order.completed_at|date:"Y/m/d H:i" }}</p>
-                                {% endif %}
                                 <p class="mt-1">
                                     <span class="text-base font-medium text-heading tabular-nums"><span class="text-sm">NT$</span> {{ order.price|unlocalize }}</span>
                                 </p>
@@ -89,9 +86,6 @@
                                 <td class="py-4 pe-6 text-body tabular-nums">{{ order.placed_at|date:"Y/m/d H:i" }}</td>
                                 <td class="py-4 pe-6">
                                     {% include "orders/status_badge.html" with status=order.status %}
-                                    {% if order.completed_at %}
-                                        <p class="mt-1 text-sm text-body-subtle tabular-nums">完成時間：{{ order.completed_at|date:"Y/m/d H:i" }}</p>
-                                    {% endif %}
                                 </td>
                                 <td class="py-4 text-end">
                                     <a href="{% url 'orders:detail' order.pk %}"

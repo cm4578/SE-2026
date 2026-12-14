@@ -288,10 +288,19 @@ def sync_orders(orders: QuerySet[Order], *, now: datetime | None = None) -> None
             )
 
 
-def confirm_receipt(order: Order) -> None:
-    if order.status != Order.Status.AWAITING_RECEIPT or not hasattr(order, "shipment"):
-        return
+def confirm_receipt(order: Order) -> bool:
+    """回傳買家是否已手動確認，含重複送出。"""
+    if not hasattr(order, "shipment"):
+        return False
     deadline = receipt_deadline(order.shipment)
-    if deadline is not None:
-        # 買家從舊頁面送出時，可能已到自動完成的時間。
+    if deadline is None:
+        return False
+    if order.status == Order.Status.AWAITING_RECEIPT:
         _complete_order(order, min(timezone.now(), deadline))
+        order.refresh_from_db(fields=["status", "completed_at"])
+    # 自動完成的時間等於期限，只有期限前完成才顯示買家確認的提示。
+    return (
+        order.status == Order.Status.COMPLETED
+        and order.completed_at is not None
+        and order.completed_at < deadline
+    )

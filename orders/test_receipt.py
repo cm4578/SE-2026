@@ -134,6 +134,23 @@ class ReceiptTests(ShipTestData):
             self.client.post(self.url, follow=True)
         self.assert_completed(now)
 
+    def test_manual_confirmation_and_retry_show_success_toast(self):
+        self.client.get(self.detail)
+        for attempt in (1, 2):
+            with self.subTest(attempt=attempt):
+                response = self.client.post(self.url, follow=True)
+                self.assertContains(response, "data-toast")
+                self.assertContains(response, "已確認收貨", count=1)
+                self.assertNotContains(self.client.get(self.detail), "已確認收貨")
+
+    def test_post_after_auto_completion_has_no_confirmation_notice(self):
+        with patch("django.utils.timezone.now", return_value=self.deadline):
+            self.client.get(self.detail)
+            response = self.client.post(self.url, follow=True)
+        self.assertContains(response, "交易已完成。")
+        self.assertNotContains(response, "data-toast")
+        self.assertNotContains(response, "確認收貨失敗")
+
     def test_post_catches_up_pickup_before_deadline(self):
         now = self.deadline - timedelta(seconds=1)
         with patch("django.utils.timezone.now", return_value=now):
@@ -223,24 +240,34 @@ class ReceiptTests(ShipTestData):
         self.assertEqual(self.order.status, Order.Status.AWAITING_RECEIPT)
         self.assertIsNone(self.order.completed_at)
 
-    def test_receipt_action_and_completion_time(self):
+    def test_buyer_expands_receipt_form_before_confirming(self):
         response = self.client.get(self.detail)
-        self.assertContains(response, f'action="{self.url}"')
-        self.assertContains(response, ">確認收貨</button>")
+        self.assertContains(response, "已取貨。確認書況無誤後，按「確認收貨」。")
+        self.assertRegex(
+            response.content.decode(),
+            r"(?s)<details(?![^>]*\bopen\b)[^>]*>\s*<summary[^>]*>\s*確認收貨"
+            r'.*?</summary>\s*<form method="post"\s+action="'
+            + self.url
+            + r'"[^>]*>.*?<button type="submit"[^>]*>確認已收到書</button>'
+            r"\s*<p[^>]*>確認後不能復原，交易完成，刊登會變成「已售出」。</p>"
+            r"\s*</form>\s*</details>",
+        )
         self.client.force_login(self.seller)
         self.assertNotContains(self.client.get(self.detail), self.url)
+
+    def test_completion_time_only_on_detail_for_both_parties(self):
         with patch("django.utils.timezone.now", return_value=self.deadline):
             for user in (self.buyer, self.seller):
                 self.client.force_login(user)
                 detail = self.client.get(self.detail)
                 self.assertNotContains(detail, self.url)
                 stamp = timezone.localtime(self.deadline).strftime("%Y/%m/%d %H:%M")
-                for response, count in (
-                    (detail, 1),
-                    (self.client.get(reverse("orders:list")), 2),
-                ):
-                    self.assertContains(response, ">訂單完成</span>", count=count)
-                    self.assertContains(response, f"完成時間：{stamp}", count=count)
+                self.assertContains(detail, ">訂單完成</span>")
+                self.assertContains(detail, "交易已完成。")
+                self.assertContains(detail, f"完成時間：{stamp}")
+                orders = self.client.get(reverse("orders:list"))
+                self.assertContains(orders, ">訂單完成</span>", count=2)
+                self.assertNotContains(orders, "完成時間")
 
     def test_failed_auto_sale_keeps_list_available(self):
         other = services.place_order(create_listing(self.seller), self.buyer, PICKUP)
