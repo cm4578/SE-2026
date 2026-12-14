@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 @admin.register(Shipment)
 class ShipmentAdmin(admin.ModelAdmin):
     list_display = (
+        "shipment_number",
         "tracking_number",
         "order_number",
         "order_status",
@@ -41,6 +42,10 @@ class ShipmentAdmin(admin.ModelAdmin):
         if request.method == "GET" and object_id.isdecimal():
             sync_shipments(Order.objects.filter(shipment__pk=object_id))
         return super().change_view(request, object_id, form_url, extra_context)
+
+    @admin.display(description="物流編號")
+    def shipment_number(self, obj):
+        return obj.pk
 
     @admin.display(description="訂單編號")
     def order_number(self, obj):

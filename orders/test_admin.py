@@ -55,6 +55,25 @@ class ShipmentAdminTests(ShipTestData):
         self.shipment.refresh_from_db()
         self.assertEqual(self.shipment.status, "已出貨")
 
+    def test_list_and_detail_show_shipment_number_when_order_number_differs(self):
+        shipment_id = self.order.pk + 1
+        Shipment.objects.filter(pk=self.shipment.pk).update(id=shipment_id)
+        detail_url = reverse("admin:orders_shipment_change", args=[shipment_id])
+
+        with self.subTest(page="清單"):
+            listing = self.client.get(self.list_url)
+            self.assertContains(listing, "物流編號")
+            self.assertContains(
+                listing, f'<a href="{detail_url}">{shipment_id}</a>', html=True
+            )
+
+        with self.subTest(page="詳情"):
+            detail = self.client.get(detail_url)
+            self.assertContains(detail, "物流編號")
+            self.assertContains(
+                detail, f'<div class="readonly">{shipment_id}</div>', html=True
+            )
+
     def test_list_syncs_due_shipments_without_logging(self):
         due = self.shipment.shipped_at + timedelta(hours=48)
         with patch("django.utils.timezone.now", return_value=due):
