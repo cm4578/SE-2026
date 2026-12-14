@@ -58,10 +58,17 @@ def public_listings(query):
 
 def home(request):
     form = ListingSearchForm(request.GET)
-    on_sale = (
-        public_listings(form.cleaned_data["q"])
-        if form.is_valid()
-        else Listing.objects.none()
+    form.is_valid()
+    data = form.cleaned_data
+    on_sale = public_listings(data["q"]) if "q" in data else Listing.objects.none()
+    if category := data.get("category"):
+        on_sale = on_sale.filter(book__category=category)
+    if (minimum := data.get("min_price")) is not None:
+        on_sale = on_sale.filter(price__gte=minimum)
+    if (maximum := data.get("max_price")) is not None:
+        on_sale = on_sale.filter(price__lte=maximum)
+    has_filters = bool(
+        data.get("q") or category or minimum is not None or maximum is not None
     )
     # 「看更多刊登」把要顯示的筆數加 12 筆，重新整理後仍然看得到前面已載入的刊登。
     total = on_sale.count()
@@ -77,6 +84,7 @@ def home(request):
         "catalog/home.html",
         {
             "form": form,
+            "has_filters": has_filters,
             "listings": listings,
             "next_page": shown // HOME_PAGE_SIZE + 1 if shown < total else None,
             "first_new": shown + 1,

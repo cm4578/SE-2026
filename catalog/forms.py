@@ -31,6 +31,24 @@ class PriceField(forms.RegexField):
 
 class ListingSearchForm(forms.Form):
     q = forms.CharField(label="書名、作者或 ISBN", required=False)
+    category = forms.ModelChoiceField(
+        label="分類",
+        queryset=Category.objects.order_by("pk"),
+        required=False,
+        empty_label="全部分類",
+        error_messages={"invalid_choice": "請選擇清單中的分類。"},
+    )
+    min_price = PriceField(label="最低價", required=False)
+    max_price = PriceField(label="最高價", required=False)
+
+    def clean(self):
+        data = super().clean()
+        minimum = data.get("min_price")
+        maximum = data.get("max_price")
+        if minimum is not None and maximum is not None and minimum > maximum:
+            self.add_error("max_price", "最高價不能低於最低價。")
+            del data["min_price"]
+        return data
 
 
 def isbn_digits(value):
