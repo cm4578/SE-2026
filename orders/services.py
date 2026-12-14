@@ -213,7 +213,7 @@ def advance_shipment(shipment: Shipment) -> bool:
     """先補上到期轉換，再依畫面上的狀態推進一步。只有手動推進成功才回傳 True。"""
     orders = Order.objects.filter(pk=shipment.order_id)
     now = timezone.now()
-    sync_shipments(orders, now=now)
+    sync_shipments(orders, now=now, skip_due_precheck=True)
     active = _active_shipments(orders)
     if shipment.status == Shipment.Status.SHIPPED:
         return bool(_start_transit(active))
@@ -222,7 +222,12 @@ def advance_shipment(shipment: Shipment) -> bool:
     return False
 
 
-def sync_shipments(orders: QuerySet[Order], *, now: datetime | None = None) -> None:
+def sync_shipments(
+    orders: QuerySet[Order],
+    *,
+    now: datetime | None = None,
+    skip_due_precheck: bool = False,
+) -> None:
     """依原出貨時間補上已到期的物流轉換（Q43）。"""
     now = now or timezone.now()
     transit = timedelta(hours=settings.SHIPMENT_TRANSIT_HOURS)
@@ -232,7 +237,8 @@ def sync_shipments(orders: QuerySet[Order], *, now: datetime | None = None) -> N
         Q(status=Shipment.Status.SHIPPED, shipped_at__lte=now - transit)
         | Q(status=Shipment.Status.IN_TRANSIT, shipped_at__lte=now - pickup)
     )
-    if not due.exists():
+    # 瀏覽時略過不必要的寫入。後台交易直接從條件更新開始，避免 SQLite 讀鎖升級衝突。
+    if not skip_due_precheck and not due.exists():
         return
     _start_transit(active.filter(shipped_at__lte=now - transit))
     _pick_up(active.filter(shipped_at__lte=now - pickup), F("shipped_at") + pickup)

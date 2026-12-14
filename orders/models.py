@@ -83,5 +83,19 @@ class Shipment(models.Model):
     shipped_at = models.DateTimeField("出貨時間")
     picked_up_at = models.DateTimeField("取貨時間", null=True, blank=True)
 
+    class Meta:
+        verbose_name = "模擬物流"
+        verbose_name_plural = "模擬物流"
+
     def __str__(self) -> str:
         return self.tracking_number
+
+    @property
+    def next_status(self) -> Status | None:
+        if self.order.status != Order.Status.SHIPPING or self.picked_up_at is not None:
+            return None
+        if self.status == self.Status.SHIPPED:
+            return self.Status.IN_TRANSIT
+        if self.status == self.Status.IN_TRANSIT:
+            return self.Status.PICKED_UP
+        return None
