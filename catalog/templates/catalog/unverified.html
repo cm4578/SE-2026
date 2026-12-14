@@ -19,6 +19,8 @@
                 <p>申請刪除帳號期間不能發布刊登。你可以到個人檔案撤回申請。</p>
                 <a href="{% url 'accounts:profile' %}#deletion-title"
                    class="mt-4 inline-block font-medium text-fg-brand underline underline-offset-4">前往個人檔案</a>
+            {% elif user.email_verified %}
+                <p>目前無法發布刊登。</p>
             {% else %}
                 <p>驗證 Email 後才能發布刊登。</p>
                 <form method="post" action="{% url 'accounts:resend_verification' %}">

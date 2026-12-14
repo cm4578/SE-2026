@@ -175,6 +175,9 @@ class ManageListingTests(TestCase):
         notices = [str(message) for message in get_messages(response.wsgi_request)]
         self.assertEqual(notices, ["目前無法重新上架。"])
 
+    def test_suspended_during_relist(self):
+        self.assert_relist_rejected_after_check(is_suspended=True)
+
     def test_deletion_requested_during_relist(self):
         self.assert_relist_rejected_after_check(deletion_request_id=uuid4())
 
