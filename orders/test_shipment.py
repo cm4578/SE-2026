@@ -100,7 +100,7 @@ class ShipmentTests(ShipTestData):
                 self.assertContains(response, self.order.status)
 
     def test_late_list_view_applies_both_steps_before_filtering(self):
-        late = WEDNESDAY + timedelta(days=4)
+        late = WEDNESDAY + timedelta(days=2)
         with patch("django.utils.timezone.now", return_value=late):
             self.client.force_login(self.seller)
             response = self.client.get(reverse("orders:list"), {"status": "待確認收貨"})

@@ -33,7 +33,7 @@ from .services import (
     my_orders,
     place_order,
     ship_order,
-    sync_shipments,
+    sync_orders,
     sync_shipping_deadlines,
 )
 
@@ -123,8 +123,7 @@ def order_detail(request, pk):
 
 def render_order_detail(request, pk, cancel_form):
     orders = my_orders(request.user).filter(pk=pk)
-    sync_shipping_deadlines(orders)
-    sync_shipments(orders)
+    sync_orders(orders)
     order = get_object_or_404(
         orders.select_related("listing__book", "listing__seller", "buyer", "shipment")
     )
@@ -160,8 +159,7 @@ def order_list(request):
     if status not in Order.Status.values:
         status = ""
     orders = my_orders(request.user)
-    sync_shipping_deadlines(orders)
-    sync_shipments(orders)
+    sync_orders(orders)
     if status:
         orders = orders.filter(status=status)
     total = orders.count()

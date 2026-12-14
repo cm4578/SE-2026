@@ -22,7 +22,7 @@ def my_orders(user):
 
 def has_open_orders(user):
     orders = my_orders(user)
-    sync_shipping_deadlines(orders)
+    sync_orders(orders)
     return orders.exclude(
         status__in=[Order.Status.COMPLETED, Order.Status.CANCELLED]
     ).exists()
@@ -242,3 +242,41 @@ def receipt_deadline(shipment: Shipment) -> datetime | None:
     if shipment.picked_up_at is None:
         return None
     return shipment.picked_up_at + timedelta(hours=settings.RECEIPT_CONFIRMATION_HOURS)
+
+
+class CompletionFailed(Exception):
+    """刊登無法從「交易中」改為「已售出」。"""
+
+
+def _complete_order(order: Order, completed_at: datetime) -> None:
+    with transaction.atomic():
+        completed = Order.objects.filter(
+            pk=order.pk, status=Order.Status.AWAITING_RECEIPT
+        ).update(status=Order.Status.COMPLETED, completed_at=completed_at)
+        if not completed:
+            return
+        sold = Listing.objects.filter(pk=order.listing_id, status="交易中").update(
+            status="已售出"
+        )
+        if not sold:
+            raise CompletionFailed
+
+
+def sync_orders(orders: QuerySet[Order], *, now: datetime | None = None) -> None:
+    """用同一時間依序補上逾期取消、物流推進與收貨到期完成。"""
+    now = now or timezone.now()
+    sync_shipping_deadlines(orders, now=now)
+    sync_shipments(orders, now=now)
+    cutoff = now - timedelta(hours=settings.RECEIPT_CONFIRMATION_HOURS)
+    due = orders.filter(
+        status=Order.Status.AWAITING_RECEIPT, shipment__picked_up_at__lte=cutoff
+    ).select_related("shipment")
+    for order in due.only("listing_id", "shipment__picked_up_at"):
+        try:
+            _complete_order(order, receipt_deadline(order.shipment))
+        except CompletionFailed:
+            logger.exception(
+                "訂單 %s 自動完成失敗，刊登 %s 無法改為已售出",
+                order.pk,
+                order.listing_id,
+            )

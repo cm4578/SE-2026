@@ -56,8 +56,11 @@
                 </details>
             {% elif order.status == "運送中" and not is_buyer %}
                 <p class="mt-3 text-base leading-body text-pretty text-body">已標記出貨，書正在寄送。</p>
-            {% elif order.status == "訂單完成" and not is_buyer %}
+            {% elif order.status == "訂單完成" %}
                 <p class="mt-3 text-base leading-body text-pretty text-body">交易已完成。</p>
+                {% if order.completed_at %}
+                    <p class="mt-2 text-sm text-body-subtle tabular-nums">完成時間：{{ order.completed_at|date:"Y/m/d H:i" }}</p>
+                {% endif %}
             {% elif order.status == "已取消" and order.cancelled_by %}
                 {% if order.cancelled_by == "系統" %}
                     <p class="mt-3 text-base leading-body text-pretty text-body">下單滿 72 小時仍未出貨，系統自動取消</p>

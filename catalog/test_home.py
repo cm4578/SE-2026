@@ -292,5 +292,6 @@ class LatestListingsTests(TestCase):
         for minute in range(1, 13):
             self.create_listing(f"第{minute}本", minute)
 
+        # 逾期出貨、總筆數、刊登含書籍、照片。
         with self.assertNumQueries(4):
             self.client.get(HOME)
