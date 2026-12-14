@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timedelta
 
 from django.conf import settings
@@ -10,6 +11,8 @@ from catalog.models import Listing
 
 from .models import Order, Shipment
 
+logger = logging.getLogger(__name__)
+
 RECIPIENT_FIELDS = ("recipient_name", "phone", "pickup_store", "address")
 
 
@@ -18,11 +21,11 @@ def my_orders(user):
 
 
 def has_open_orders(user):
-    return (
-        my_orders(user)
-        .exclude(status__in=[Order.Status.COMPLETED, Order.Status.CANCELLED])
-        .exists()
-    )
+    orders = my_orders(user)
+    sync_shipping_deadlines(orders)
+    return orders.exclude(
+        status__in=[Order.Status.COMPLETED, Order.Status.CANCELLED]
+    ).exists()
 
 
 class OrderRejected(Exception):
@@ -41,6 +44,7 @@ def place_order(listing: Listing, buyer, data: dict) -> Order:
     """
     if buyer.pk == listing.seller_id or not buyer.can_buy():
         raise OrderRejected
+    sync_shipping_deadlines(listing.orders.all())
     with transaction.atomic():
         if not listing.reserve():
             raise ListingUnavailable
@@ -94,23 +98,60 @@ def cancel_order(order: Order, user, reason: str) -> None:
     if not reason:
         raise MissingCancellationReason
 
-    with transaction.atomic():
-        # 和標記出貨競爭同一個「待出貨」狀態，只有先更新的一方能繼續。
-        cancelled = Order.objects.filter(
-            pk=order.pk, status=Order.Status.PENDING_SHIPMENT
-        ).update(
-            status=Order.Status.CANCELLED,
-            cancelled_by=source,
-            cancellation_reason=reason,
-            cancelled_at=timezone.now(),
-        )
-        if not cancelled:
-            raise OrderNotPendingShipment
-        released = Listing.objects.filter(pk=order.listing_id, status="交易中").update(
-            status="上架中"
-        )
-        if not released:
-            raise CancellationFailed
+    if not _cancel(order, source, reason):
+        sync_shipping_deadlines(Order.objects.filter(pk=order.pk))
+        raise OrderNotPendingShipment
+
+
+def _shipping_limit():
+    return timedelta(hours=settings.SHIPPING_DEADLINE_HOURS)
+
+
+def _pending_order(order):
+    return Order.objects.filter(pk=order.pk, status=Order.Status.PENDING_SHIPMENT)
+
+
+@transaction.atomic
+def _cancel(order, source, reason):
+    pending = _pending_order(order)
+    if source == Order.CancellationSource.SYSTEM:
+        pending = pending.filter(placed_at=order.placed_at)
+        cancelled_at = order.placed_at + _shipping_limit()
+    else:
+        cancelled_at = timezone.now()
+        pending = pending.filter(placed_at__gt=cancelled_at - _shipping_limit())
+    cancelled = pending.update(
+        status=Order.Status.CANCELLED,
+        cancelled_by=source,
+        cancellation_reason=reason,
+        cancelled_at=cancelled_at,
+    )
+    if not cancelled:
+        return False
+    released = Listing.objects.filter(pk=order.listing_id, status="交易中").update(
+        status="上架中"
+    )
+    if not released:
+        raise CancellationFailed
+    return True
+
+
+def sync_shipping_deadlines(
+    orders: QuerySet[Order], *, now: datetime | None = None
+) -> None:
+    """補上逾期未出貨的取消，取消時間以各筆訂單的期限為準。"""
+    now = now or timezone.now()
+    limit = _shipping_limit()
+    due = orders.filter(
+        status=Order.Status.PENDING_SHIPMENT, placed_at__lte=now - limit
+    )
+    for order in due.only("listing_id", "placed_at"):
+        try:
+            _cancel(order, Order.CancellationSource.SYSTEM, "")
+        except CancellationFailed:
+            logger.exception(
+                "訂單 %s 逾期取消失敗，刊登 %s 無法恢復上架", order.pk, order.listing_id
+            )
 
 
 def ship_order(order: Order, seller) -> Shipment:
@@ -118,20 +159,22 @@ def ship_order(order: Order, seller) -> Shipment:
     if seller.pk != order.listing.seller_id:
         raise NotOrderSeller
     with transaction.atomic():
-        # 用條件更新判斷狀態，同時按兩次也只有一次成功。
-        shipped = Order.objects.filter(
-            pk=order.pk, status=Order.Status.PENDING_SHIPMENT
-        ).update(status=Order.Status.SHIPPING)
-        if not shipped:
-            raise OrderNotPendingShipment
+        pending = _pending_order(order)
         now = timezone.now()
-        # 模擬物流的單號：SIM、出貨日期，再接訂單編號，所以不會重複。
-        return Shipment.objects.create(
-            order=order,
-            shipping=order.shipping,
-            tracking_number=f"SIM{timezone.localtime(now):%Y%m%d}{order.pk:03d}",
-            shipped_at=now,
+        shipped = pending.filter(placed_at__gt=now - _shipping_limit()).update(
+            status=Order.Status.SHIPPING
         )
+        if shipped:
+            # 模擬物流的單號：SIM、出貨日期，再接訂單編號，所以不會重複。
+            return Shipment.objects.create(
+                order=order,
+                shipping=order.shipping,
+                tracking_number=f"SIM{timezone.localtime(now):%Y%m%d}{order.pk:03d}",
+                shipped_at=now,
+            )
+
+    sync_shipping_deadlines(Order.objects.filter(pk=order.pk))
+    raise OrderNotPendingShipment
 
 
 def _active_shipments(orders: QuerySet[Order]) -> QuerySet[Shipment]:

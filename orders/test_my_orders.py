@@ -19,7 +19,7 @@ class MyOrdersTestData(TestCase):
         cls.me = create_user("me@example.test", nickname="阿哲")
         cls.other = create_user("other@example.test", nickname="小林的書櫃")
         cls.stranger = create_user("stranger@example.test", nickname="路人")
-        cls.start = timezone.now() - timedelta(days=10)
+        cls.start = timezone.now() - timedelta(hours=1)
 
     def create_order(self, title, minutes, seller, buyer, **extra):
         listing = create_listing(seller, status="交易中")
@@ -180,8 +180,8 @@ class MyOrdersListTests(MyOrdersTestData):
         self.client.force_login(self.me)
         self.client.get(MY_ORDERS)
 
-        # 篩選與分頁前要同步整份清單的物流，才不會漏掉剛轉成「待確認收貨」的訂單。
-        with self.assertNumQueries(6):
+        # 篩選與分頁前要同步出貨期限與物流，才不會漏掉剛轉成「待確認收貨」的訂單。
+        with self.assertNumQueries(7):
             self.client.get(MY_ORDERS)
 
     def test_guest_goes_to_login(self):

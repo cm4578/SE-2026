@@ -59,15 +59,20 @@
             {% elif order.status == "訂單完成" and not is_buyer %}
                 <p class="mt-3 text-base leading-body text-pretty text-body">交易已完成。</p>
             {% elif order.status == "已取消" and order.cancelled_by %}
+                {% if order.cancelled_by == "系統" %}
+                    <p class="mt-3 text-base leading-body text-pretty text-body">下單滿 72 小時仍未出貨，系統自動取消</p>
+                {% endif %}
                 <dl class="mt-4 grid grid-cols-[64px_1fr] gap-x-4 gap-y-3 text-base">
-                    <dt class="text-body-subtle">取消方</dt>
-                    <dd class="text-body">
-                        {{ order.get_cancelled_by_display }}
-                    </dd>
-                    <dt class="text-body-subtle">取消原因</dt>
-                    <dd class="text-body wrap-anywhere">
-                        {{ order.cancellation_reason }}
-                    </dd>
+                    {% if order.cancelled_by != "系統" %}
+                        <dt class="text-body-subtle">取消方</dt>
+                        <dd class="text-body">
+                            {{ order.get_cancelled_by_display }}
+                        </dd>
+                        <dt class="text-body-subtle">取消原因</dt>
+                        <dd class="text-body wrap-anywhere">
+                            {{ order.cancellation_reason }}
+                        </dd>
+                    {% endif %}
                     <dt class="text-body-subtle">取消時間</dt>
                     <dd class="text-body tabular-nums">
                         {{ order.cancelled_at|date:"Y/m/d H:i" }}
