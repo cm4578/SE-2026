@@ -1,0 +1,16 @@
+{% extends "admin/change_form.html" %}
+{% block content %}
+    {{ block.super }}
+    {% if original and has_change_permission %}
+        {% if original.is_suspended or not original.is_admin %}
+            <form method="post" class="submit-row">
+                {% csrf_token %}
+                {% if original.is_suspended %}
+                    <button type="submit" class="button" name="operation" value="unsuspend">解除停權</button>
+                {% else %}
+                    <button type="submit" class="button" name="operation" value="suspend">停權</button>
+                {% endif %}
+            </form>
+        {% endif %}
+    {% endif %}
+{% endblock %}
