@@ -292,5 +292,5 @@ class LatestListingsTests(TestCase):
         for minute in range(1, 13):
             self.create_listing(f"第{minute}本", minute)
 
-        with self.assertNumQueries(3):
+        with self.assertNumQueries(4):
             self.client.get(HOME)

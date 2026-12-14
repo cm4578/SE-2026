@@ -5,6 +5,8 @@ from django.shortcuts import redirect
 
 from backoffice.models import AdminLog
 from backoffice.services import record_admin_action
+from orders.models import Order
+from orders.services import sync_shipping_deadlines
 
 from .models import Category, Listing
 
@@ -53,6 +55,11 @@ class ListingAdmin(admin.ModelAdmin):
     fields = readonly_fields
     actions = None
 
+    def changelist_view(self, request, extra_context=None):
+        if request.method == "GET" and self.has_view_or_change_permission(request):
+            sync_shipping_deadlines(Order.objects.all())
+        return super().changelist_view(request, extra_context)
+
     @admin.display(description="書名")
     def title(self, obj):
         return obj.book.title
@@ -71,6 +78,8 @@ class ListingAdmin(admin.ModelAdmin):
         return False
 
     def change_view(self, request, object_id, form_url="", extra_context=None):
+        if object_id.isdecimal() and self.has_view_or_change_permission(request):
+            sync_shipping_deadlines(Order.objects.filter(listing_id=object_id))
         operation = request.POST.get("operation")
         if request.method != "POST" or operation not in ("remove", "lift"):
             return super().change_view(request, object_id, form_url, extra_context)
