@@ -42,17 +42,20 @@ function setFrame(node, [valid, invalid], isInvalid) {
 }
 
 // ISBN 和平台上已有的書籍資料相同時的提示（設計稿 02 ISBN 已有書籍資料）。
-function showIsbnMatch(region, title) {
+function showIsbnMatch(region, {title, cover}) {
   region.replaceChildren(element(
     "div",
     "flex items-start gap-3 rounded-base p-4 bg-neutral-tertiary text-heading mt-3",
     icon("info", "mt-1 size-4 shrink-0"),
     element(
       "div",
-      "min-w-0 flex-1 text-base text-pretty",
+      "min-w-0 flex-1 text-base text-pretty wrap-anywhere",
       element("p", "font-medium", "平台上已經有這個 ISBN 的書籍資料"),
       element("p", "mt-1", "發布後會沿用已存的書名、作者、出版社、版次、分類和封面，你在這一區填的內容不會用到。"),
       element("p", "mt-2 text-sm text-body", "已存的書名：" + title),
+      ...(cover ? [Object.assign(element("img", "mt-2 h-24 w-18 rounded-xs object-cover"), {
+        src: cover, alt: "封面圖預覽",
+      })] : []),
     ),
   ));
 }
@@ -330,20 +333,45 @@ function setupImages(form, name, onPhotosChanged) {
   return () => items.slice();
 }
 
-function setupIsbn(form) {
+function setupIsbn(form, clearSubmitError) {
   const isbn = form.elements.isbn;
   const hint = document.getElementById("isbn-match");
-  isbn.addEventListener("input", () => { hint.textContent = ""; });
+  const error = document.getElementById("id_isbn_error");
+  const fields = ["title", "category", "author", "publisher", "edition"].map(name => form.elements[name]);
+  const draft = new Map();
+  let revision = 0;
+  isbn.addEventListener("input", () => {
+    revision++;
+    hint.replaceChildren();
+    error.hidden = true;
+    error.lastElementChild.textContent = "";
+    setInvalid("isbn", false);
+    clearSubmitError();
+    for (const [field, value] of draft) field.value = value;
+    draft.clear();
+  });
   isbn.addEventListener("change", async () => {
     const value = isbn.value;
-    if (!value) return;
+    if (!value.trim()) return;
+    const current = revision;
+    const before = new Map(fields.map(field => [field, field.value]));
     const url = new URL(form.dataset.matchUrl, location.origin);
     url.searchParams.set("isbn", value);
     try {
       const response = await fetch(url);
-      const {title} = await response.json();
-      if (isbn.value === value && title) {
-        showIsbnMatch(hint, title);
+      const book = await response.json();
+      if (!response.ok || current !== revision || isbn.value !== value) return;
+      if (book.error) {
+        error.lastElementChild.textContent = book.error;
+        error.hidden = false;
+        setInvalid("isbn", true);
+      } else if (book.title) {
+        for (const field of fields) {
+          // 查詢期間手填的值也屬於草稿，不用回應覆蓋。
+          draft.set(field, field.value);
+          if (field.value === before.get(field)) field.value = book[field.name];
+        }
+        showIsbnMatch(hint, book);
       }
     } catch {
       // 送出時伺服器仍會重新比對。
@@ -400,14 +428,15 @@ function setupPublish(form) {
   restoreSubmit(submit);
   const summary = document.getElementById("summary");
   let errors = null;
-  let submittedPhotoIds = [];
+  let submitted;
   function refreshErrors() {
     if (!errors) return;
+    if (submitted.isbn !== form.elements.isbn?.value) delete errors.isbn;
     clearErrors(form);
-    showErrors(summary, errors, submittedPhotoIds, getPhotos());
+    showErrors(summary, errors, submitted.photoIds, getPhotos());
   }
   const editing = !form.elements.isbn;
-  if (!editing) setupIsbn(form);
+  if (!editing) setupIsbn(form, () => errors?.isbn && refreshErrors());
   const getCover = editing ? () => [] : setupImages(form, "cover");
   const getPhotos = setupImages(form, "photos", refreshErrors);
   form.addEventListener("submit", async event => {
@@ -420,7 +449,7 @@ function setupPublish(form) {
     let failure = editing ? "無法確認儲存結果，請檢查網路連線。" : "無法確認發布結果，請檢查網路連線。";
     try {
       const photos = getPhotos();
-      submittedPhotoIds = photos.map(photo => photo.id);
+      submitted = {isbn: form.elements.isbn?.value, photoIds: photos.map(photo => photo.id)};
       const response = await submitListing(form, photos, getCover());
       failure = "伺服器發生錯誤，請稍後再試一次。";
       const result = await listingResult(response, editing);
@@ -432,7 +461,7 @@ function setupPublish(form) {
       errors = result.errors;
       if (result.failure) showFailure(summary, result.failure);
       else refreshErrors();
-      if (summary.hidden) {
+      if (summary.hidden && submitted.isbn === form.elements.isbn?.value) {
         errors = null;
         showFailure(summary, editing ? "照片已變更，這次沒有儲存，請再送出一次。" : "照片已變更，這次沒有發布，請再送出一次。");
       }
@@ -443,5 +472,6 @@ function setupPublish(form) {
     if (!summary.hidden) summary.focus();
   });
 }
+
 const publishForm = document.getElementById("publish");
 if (publishForm) setupPublish(publishForm);
