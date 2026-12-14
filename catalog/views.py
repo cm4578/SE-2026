@@ -6,6 +6,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -15,7 +16,13 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from accounts.models import User
 from config.notices import pop_notice
 
-from .forms import EditListingForm, PublishForm, normalize_isbn
+from .forms import (
+    EditListingForm,
+    ListingSearchForm,
+    PublishForm,
+    isbn_digits,
+    normalize_isbn,
+)
 from .models import CONDITION_GRADES, PAYMENT, SHIPPING, Book, Listing
 
 logger = logging.getLogger(__name__)
@@ -35,9 +42,25 @@ def requested_page(value) -> int:
         return 1
 
 
+def public_listings(query):
+    listings = Listing.objects.filter(Listing.PUBLIC)
+    if query:
+        match = Q(book__title__icontains=query) | Q(book__author__icontains=query)
+        isbn = isbn_digits(query)
+        if len(isbn) in (10, 13):
+            match |= Q(book__isbn=isbn)
+        listings = listings.filter(match)
+    return listings
+
+
 def home(request):
+    form = ListingSearchForm(request.GET)
+    on_sale = (
+        public_listings(form.cleaned_data["q"])
+        if form.is_valid()
+        else Listing.objects.none()
+    )
     # 「看更多刊登」把要顯示的筆數加 12 筆，重新整理後仍然看得到前面已載入的刊登。
-    on_sale = Listing.objects.filter(Listing.PUBLIC)
     total = on_sale.count()
     last_page = max(ceil(total / HOME_PAGE_SIZE), 1)
     shown = min(requested_page(request.GET.get("page")), last_page) * HOME_PAGE_SIZE
@@ -50,6 +73,7 @@ def home(request):
         request,
         "catalog/home.html",
         {
+            "form": form,
             "listings": listings,
             "next_page": shown // HOME_PAGE_SIZE + 1 if shown < total else None,
             "first_new": shown + 1,

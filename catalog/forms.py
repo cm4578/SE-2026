@@ -11,10 +11,18 @@ from PIL import Image
 from .models import CONDITION_GRADES, CONDITIONS, PAYMENT, SHIPPING, Category
 
 
+class ListingSearchForm(forms.Form):
+    q = forms.CharField(label="書名、作者或 ISBN", required=False)
+
+
+def isbn_digits(value):
+    return re.sub(r"[\s-]", "", value).upper()
+
+
 def normalize_isbn(value):
     if not value:
         return None
-    digits = re.sub(r"[\s-]", "", value).upper()
+    digits = isbn_digits(value)
     if re.fullmatch(r"[0-9]{9}[0-9X]", digits):
         total = sum(
             (10 - i) * (10 if c == "X" else int(c)) for i, c in enumerate(digits)
