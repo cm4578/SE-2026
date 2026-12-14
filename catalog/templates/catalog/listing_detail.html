@@ -26,6 +26,10 @@
             <div class="mt-6">
                 {% if managing %}
                     {% include "catalog/listing_status.html" %}
+                    {% if listing.admin_restricted %}
+                        <p class="mt-2 text-sm text-body-subtle">管理員已下架這筆刊登，解除限制後才能重新上架。</p>
+                        <p class="mt-1 whitespace-pre-line text-sm text-body-subtle">下架原因：{{ listing.admin_removal_reason }}</p>
+                    {% endif %}
                     <div class="mt-4 flex flex-col gap-3 lg:flex-row">
                         {% if listing.can_edit %}
                             <a href="{% url 'catalog:listing_edit' listing.pk %}"

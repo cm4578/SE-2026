@@ -121,6 +121,35 @@ class ManageListingTests(TestCase):
                 "資料結構" in self.client.get("/").content.decode(), visible
             )
 
+    def test_restricted_listing_is_never_public_or_purchasable(self):
+        # 即使刊登狀態是「上架中」，公開查詢和保留庫存仍須排除管理員限制（Q45）。
+        Listing.objects.update(admin_restricted=True)
+        self.client.force_login(self.other)
+        self.assertNotContains(self.client.get("/"), self.listing.book.title)
+        self.assertContains(self.client.get(self.url("detail")), "目前無法購買")
+        checkout = reverse("orders:create", args=[self.listing.pk])
+        self.assertContains(self.client.post(checkout, PICKUP), "目前無法購買")
+        with self.assertRaises(ListingUnavailable):
+            place_order(self.listing, self.other, PICKUP)
+        self.assertFalse(Order.objects.exists())
+
+    def test_restricted_seller_can_edit_but_not_relist(self):
+        Listing.objects.update(
+            status="已下架", admin_restricted=True, admin_removal_reason="書況不符"
+        )
+        manage, relist = self.url("manage"), self.url("relist")
+        page = self.client.get(manage)
+        self.assertContains(page, "管理員已下架這筆刊登，解除限制後才能重新上架。")
+        self.assertContains(page, "下架原因：書況不符")
+        self.assertNotContains(page, relist)
+        self.assertRedirects(self.edit(admin_restricted=""), manage)
+        self.assertContains(self.client.post(relist, follow=True), "目前無法重新上架。")
+        self.listing.refresh_from_db()
+        self.assertEqual(self.listing.price, 50)
+        self.assertEqual(self.listing.status, "已下架")
+        self.assertTrue(self.listing.admin_restricted)
+        self.assertEqual(self.listing.admin_removal_reason, "書況不符")
+
     def test_relist_requires_can_sell(self):
         Listing.objects.update(status="已下架")
         with patch.object(get_user_model(), "can_sell", return_value=False):
@@ -148,6 +177,23 @@ class ManageListingTests(TestCase):
 
     def test_deletion_requested_during_relist(self):
         self.assert_relist_rejected_after_check(deletion_request_id=uuid4())
+
+    def test_admin_restriction_during_relist(self):
+        Listing.objects.update(status="已下架")
+        can_sell = get_user_model().can_sell
+
+        def check_then_restrict(seller):
+            eligible = can_sell(seller)
+            Listing.objects.update(
+                admin_restricted=True, admin_removal_reason="書況不符"
+            )
+            return eligible
+
+        with patch.object(get_user_model(), "can_sell", check_then_restrict):
+            self.client.post(self.url("relist"))
+        self.listing.refresh_from_db()
+        self.assertTrue(self.listing.admin_restricted)
+        self.assertEqual(self.listing.status, "已下架")
 
     def test_seller_deleted_during_relist(self):
         self.assert_relist_rejected_after_check(is_deleted=True, is_active=False)

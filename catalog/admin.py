@@ -1,9 +1,12 @@
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.db import transaction
+from django.http import Http404
+from django.shortcuts import redirect
 
 from backoffice.models import AdminLog
 from backoffice.services import record_admin_action
 
-from .models import Category
+from .models import Category, Listing
 
 
 @admin.register(Category)
@@ -40,3 +43,83 @@ class CategoryAdmin(admin.ModelAdmin):
         # Django 也會為沒有變更的送出寫入歷史紀錄，此時變更清單是空的。
         if message:
             return super().log_change(request, obj, message)
+
+
+@admin.register(Listing)
+class ListingAdmin(admin.ModelAdmin):
+    list_display = ("title", "seller_info", "status", "admin_restricted")
+    list_select_related = ("book", "seller")
+    readonly_fields = (*list_display, "admin_removal_reason")
+    fields = readonly_fields
+    actions = None
+
+    @admin.display(description="書名")
+    def title(self, obj):
+        return obj.book.title
+
+    @admin.display(description="賣家")
+    def seller_info(self, obj):
+        return f"{obj.seller.display_name}（編號 {obj.seller_id}）"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        operation = request.POST.get("operation")
+        if request.method != "POST" or operation not in ("remove", "lift"):
+            return super().change_view(request, object_id, form_url, extra_context)
+        listing = self.get_object(request, object_id)
+        if listing is None:
+            raise Http404
+        reason = request.POST.get("reason", "").strip()
+        if operation == "remove" and not reason:
+            self.message_user(request, "請填寫下架原因。", messages.ERROR)
+        elif self.update_restriction(request, listing, operation, reason):
+            message = (
+                "已下架刊登。"
+                if operation == "remove"
+                else "已解除下架限制，刊登仍為已下架。"
+            )
+            self.message_user(request, message, messages.SUCCESS)
+        elif operation == "remove":
+            self.message_user(request, "只有上架中的刊登可以下架。", messages.ERROR)
+        else:
+            self.message_user(request, "目前無法解除下架限制。", messages.ERROR)
+        return redirect("admin:catalog_listing_change", listing.pk)
+
+    @transaction.atomic
+    def update_restriction(self, request, listing, operation, reason):
+        target = Listing.objects.filter(pk=listing.pk)
+        if operation == "remove":
+            action = AdminLog.Action.REMOVE_LISTING
+            before, after = "上架中", "已下架"
+            updated = target.filter(status="上架中", admin_restricted=False).update(
+                status="已下架", admin_restricted=True, admin_removal_reason=reason
+            )
+        else:
+            action = AdminLog.Action.LIFT_RESTRICTION
+            before, after = "限制中", "已解除"
+            updated = target.filter(status="已下架", admin_restricted=True).update(
+                admin_restricted=False
+            )
+        if not updated:
+            return False
+        record_admin_action(
+            actor=request.user,
+            action=action,
+            target_type="刊登",
+            target_id=listing.pk,
+            result="成功",
+            before_state=before,
+            after_state=after,
+        )
+        # 刊登只保存最近一次原因，每次下架的原因留在這筆刊登的歷史紀錄（Q110）。
+        message = f"{action.label}：{reason}" if operation == "remove" else action.label
+        self.log_change(request, listing, message)
+        return True
