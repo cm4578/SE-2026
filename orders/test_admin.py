@@ -85,6 +85,21 @@ class ShipmentAdminTests(ShipTestData):
         self.assertEqual(self.shipment.picked_up_at, due)
         self.assertFalse(AdminLog.objects.exists())
 
+    def assert_page_completes_overdue_receipt(self, url):
+        deadline = self.shipment.shipped_at + timedelta(hours=48 + 72)
+        with patch("django.utils.timezone.now", return_value=deadline):
+            self.assertContains(self.client.get(url), "訂單完成")
+        self.order.refresh_from_db()
+        self.listing.refresh_from_db()
+        self.assertEqual(self.order.completed_at, deadline)
+        self.assertEqual(self.listing.status, "已售出")
+
+    def test_list_completes_overdue_receipt(self):
+        self.assert_page_completes_overdue_receipt(self.list_url)
+
+    def test_detail_completes_overdue_receipt(self):
+        self.assert_page_completes_overdue_receipt(self.detail_url)
+
     def test_detail_syncs_due_step_before_showing_next_button(self):
         due = self.shipment.shipped_at + timedelta(hours=24)
         with patch("django.utils.timezone.now", return_value=due):

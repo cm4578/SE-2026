@@ -180,8 +180,8 @@ class MyOrdersListTests(MyOrdersTestData):
         self.client.force_login(self.me)
         self.client.get(MY_ORDERS)
 
-        # 篩選與分頁前要同步出貨期限與物流，才不會漏掉剛轉成「待確認收貨」的訂單。
-        with self.assertNumQueries(7):
+        # 工作階段、使用者、逾期出貨、物流、到期收貨、總筆數、訂單含書籍、照片。
+        with self.assertNumQueries(8):
             self.client.get(MY_ORDERS)
 
     def test_guest_goes_to_login(self):

@@ -40,6 +40,7 @@ class Order(models.Model):
         default=Status.PENDING_SHIPMENT,
     )
     placed_at = models.DateTimeField("下單時間", auto_now_add=True)
+    completed_at = models.DateTimeField("完成時間", null=True, blank=True)
     cancelled_by = models.CharField(
         "取消方", max_length=2, choices=CancellationSource.choices, blank=True
     )
