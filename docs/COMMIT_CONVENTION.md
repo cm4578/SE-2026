@@ -262,7 +262,7 @@
 
 - 一個 commit 只包含一個邏輯變更。subject 需要用「並」「和」「以及」連接兩件不相關的事時，就應該拆成兩個 commit。
 - 格式調整（`style`）必須與邏輯變更分開 commit。
-- **建議**讓每個 commit 都能通過建置與測試，不留下壞掉的中間狀態。
+- **建議**讓每個 commit 都能通過建置與測試，不留下壞掉的中間狀態。例外是先寫測試的 Story：規格測試的 `test` commit 本來就會失敗，見 [`agile-ai-workflow.md`](agile-ai-workflow.md)「單一 Story 流程」第 6 步。
 - 禁止把無關的檔案一起 commit，包括除錯輸出、暫存檔、本機設定、建置產物，以及 `.env` 等含有機密的檔案。
 - 用 `git add <路徑>` 明確指定檔案，避免用 `git add -A` 或 `git add .` 把無關檔案一起加入。
 - PR 標題同樣遵守 header 格式，因為 squash merge 時，PR 標題通常會成為 commit 的 header。
