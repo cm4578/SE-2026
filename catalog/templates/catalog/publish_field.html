@@ -101,7 +101,7 @@
                     {% for option in field %}
                         <option value="{{ option.data.value|stringformat:'s' }}"
                                 {% if option.data.selected %}selected{% endif %}
-                                {% if not option.data.value %}disabled{% endif %}>{{ option.choice_label }}</option>
+                                {% if field.field.required and not option.data.value %}disabled{% endif %}>{{ option.choice_label }}</option>
                     {% endfor %}
                 </select>
             {% elif field.widget_type == "textarea" %}

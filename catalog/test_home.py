@@ -24,7 +24,10 @@ class LatestListingsTests(TestCase):
 
     def create_listing(self, title, minutes, *, author="", isbn=None, **extra):
         book = Book.objects.create(
-            title=title, author=author, isbn=isbn, category=self.category
+            title=title,
+            author=author,
+            isbn=isbn,
+            category=extra.pop("category", self.category),
         )
         listing = Listing.objects.create(
             book=book,
@@ -148,7 +151,8 @@ class LatestListingsTests(TestCase):
             self.create_listing(f"軟體工程（{status}）", 2, status=status)
 
         def search():
-            return self.titles(self.client.get(HOME, {"q": "軟體"}))
+            params = {"q": "軟體", "category": self.category.pk, "max_price": 350}
+            return self.titles(self.client.get(HOME, params))
 
         self.client.force_login(self.seller)
         self.client.post(reverse("accounts:request_deletion"))
@@ -178,6 +182,152 @@ class LatestListingsTests(TestCase):
         self.assertEqual(
             self.titles(response), ["軟體工程下冊", "軟體工程中冊", "軟體工程上冊"]
         )
+
+    def test_filter_by_renamed_category(self):
+        self.create_listing("入門", 1)
+        self.create_listing("小說", 2, category=Category.objects.last())
+        self.category.name = "大學用書"
+        self.category.save()
+
+        response = self.client.get(HOME, {"category": self.category.pk})
+
+        self.assertEqual(self.titles(response), ["入門"])
+        self.assertContains(response, "搜尋結果")
+        self.assertContains(response, '<option value="">全部分類</option>', html=True)
+        self.assertContains(
+            response,
+            f'<option value="{self.category.pk}" selected>大學用書</option>',
+            html=True,
+        )
+        self.assertEqual(
+            self.titles(self.client.get(HOME, {"category": ""})), ["小說", "入門"]
+        )
+
+    def test_price_bounds_are_optional_and_inclusive(self):
+        for price in (100, 200, 300):
+            self.create_listing(str(price), price, price=price)
+
+        for low, high, expected in (
+            ("", "", ["300", "200", "100"]),
+            ("200", "", ["300", "200"]),
+            ("", "200", ["200", "100"]),
+            ("100", "200", ["200", "100"]),
+            ("200", "200", ["200"]),
+            ("", "0", []),
+        ):
+            with self.subTest(low=low, high=high):
+                response = self.client.get(HOME, {"min_price": low, "max_price": high})
+                self.assertEqual(self.titles(response), expected)
+                self.assertContains(response, "搜尋結果" if low or high else "最新刊登")
+                if not expected:
+                    self.assertContains(response, "找不到符合條件的刊登")
+
+    def test_invalid_price_keeps_other_filters(self):
+        self.create_listing("入門", 1, price=100)
+        self.create_listing("進階", 2, price=200)
+        self.create_listing("入門下冊", 3, price=300)
+
+        for low, high, field, expected in (
+            ("-1", "150", "min_price", ["入門"]),
+            ("250", "3.5", "max_price", ["入門下冊"]),
+            ("abc", "", "min_price", ["入門下冊", "入門"]),
+            ("300", "100", "max_price", ["入門下冊", "入門"]),
+        ):
+            with self.subTest(low=low, high=high):
+                response = self.client.get(
+                    HOME, {"q": "入門", "min_price": low, "max_price": high}
+                )
+                self.assertIn(field, response.context["form"].errors)
+                self.assertContains(response, f'id="id_{field}-error"')
+                self.assertEqual(self.titles(response), expected)
+
+    def test_price_format_and_storage_limit(self):
+        self.create_listing("入門", 1, price=100)
+        self.create_listing("進階", 2, price=200)
+        for value in ("100.0", "１００", "1_000", str(2**63), "9" * 100):
+            with self.subTest(value=value):
+                response = self.client.get(HOME, {"min_price": value, "max_price": 150})
+                self.assertIn("min_price", response.context["form"].errors)
+                self.assertContains(response, 'id="id_min_price-error"')
+                self.assertContains(response, f'value="{value}"')
+                self.assertEqual(self.titles(response), ["入門"])
+
+        response = self.client.get(HOME, {"max_price": str(2**63 - 1)})
+        self.assertFalse(response.context["form"].errors)
+        self.assertEqual(self.titles(response), ["進階", "入門"])
+
+    def test_invalid_filters_alone_show_latest_empty_state(self):
+        for params, field in (
+            ({"min_price": "-1"}, "min_price"),
+            ({"category": 999999}, "category"),
+            ({"min_price": "300", "max_price": "100"}, "max_price"),
+        ):
+            with self.subTest(params=params):
+                response = self.client.get(HOME, params)
+                self.assertIn(field, response.context["form"].errors)
+                self.assertContains(response, "最新刊登")
+                self.assertContains(response, "目前還沒有刊登")
+                self.assertNotContains(response, "找不到符合條件的刊登")
+
+    def test_invalid_category_keeps_zero_max_price(self):
+        self.create_listing("入門", 1)
+        response = self.client.get(HOME, {"category": 999999, "max_price": "0"})
+        self.assertIn("category", response.context["form"].errors)
+        self.assertContains(response, "搜尋結果")
+        self.assertContains(response, "找不到符合條件的刊登")
+        self.assertEqual(self.titles(response), [])
+
+    def test_reversed_price_range_keeps_both_inputs(self):
+        response = self.client.get(HOME, {"min_price": "0300", "max_price": "100"})
+        self.assertNotIn("min_price", response.context["form"].errors)
+        self.assertContains(response, "最高價不能低於最低價。")
+        self.assertContains(response, 'name="min_price" value="0300"')
+        self.assertContains(response, 'name="max_price" value="100"')
+
+    def test_combined_filters_keep_only_public_matches_when_loading_more(self):
+        for minute in range(1, 14):
+            self.create_listing(
+                f"第{minute}冊", minute, author="台灣書局", price=100 + minute
+            )
+        self.create_listing("不同作者", 14, price=105)
+        self.create_listing("台灣小說", 15, category=Category.objects.last(), price=105)
+        self.create_listing("台灣特價", 16, price=100)
+        self.create_listing("台灣精裝", 17, price=114)
+        self.create_listing("台灣下架", 18, price=105, status="已下架")
+        self.create_listing("台灣限制", 19, price=105, admin_restricted=True)
+        params = {
+            "q": "台灣",
+            "category": self.category.pk,
+            "min_price": 101,
+            "max_price": 113,
+        }
+
+        response = self.client.get(HOME, params)
+
+        expected = [f"第{i}冊" for i in range(13, 0, -1)]
+        self.assertEqual(self.titles(response), expected[:12])
+        self.assertEqual(self.titles(self.load_more(response)), expected)
+
+    def test_empty_results_keep_all_filters(self):
+        self.create_listing("入門", 1, price=300)
+        params = {
+            "q": "入門",
+            "category": self.category.pk,
+            "min_price": 120,
+            "max_price": 250,
+        }
+
+        response = self.client.get(HOME, params)
+
+        self.assertContains(response, "找不到符合條件的刊登")
+        self.assertContains(
+            response,
+            f'<option value="{self.category.pk}" selected>'
+            f"{self.category.name}</option>",
+            html=True,
+        )
+        for value in ("入門", "120", "250"):
+            self.assertContains(response, f'value="{value}"')
 
     def test_home_has_search_form(self):
         response = self.client.get(HOME)
@@ -276,6 +426,7 @@ class LatestListingsTests(TestCase):
 
         response = self.client.get(HOME, {"page": 10**30})
 
+        self.assertContains(response, "最新刊登")
         self.assertEqual(len(self.titles(response)), 13)
         self.assertNotContains(response, "看更多刊登")
 
@@ -292,6 +443,6 @@ class LatestListingsTests(TestCase):
         for minute in range(1, 13):
             self.create_listing(f"第{minute}本", minute)
 
-        # 逾期出貨、總筆數、刊登含書籍、照片。
-        with self.assertNumQueries(4):
+        # 分類選項、逾期出貨、總筆數、刊登含書籍、照片。
+        with self.assertNumQueries(5):
             self.client.get(HOME)
