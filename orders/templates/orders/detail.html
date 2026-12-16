@@ -107,7 +107,7 @@
                 </dl>
             {% endif %}
         </section>
-        <div>
+        <div class="min-w-0">
             <section aria-labelledby="book-title">
                 <h2 id="book-title" class="text-base font-bold text-heading">書籍</h2>
                 {% url 'catalog:listing_detail' order.listing.pk as listing_url %}
@@ -119,6 +119,9 @@
                     {% endif %}
                 </div>
             </section>
+            {% if dispute_form or order.dispute %}
+                {% include "orders/dispute.html" %}
+            {% endif %}
             {% if shipment %}
                 <section class="mt-8 border-t border-default pt-6"
                          aria-labelledby="shipping-info">
