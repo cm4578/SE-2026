@@ -419,6 +419,12 @@ class PublishTests(TestCase):
         self.assertFalse(Book.objects.exists())
         self.assertFalse(Listing.objects.exists())
 
+    def test_manual_book_fields_keep_html_required(self):
+        page = self.client.get(self.url).content.decode()
+        self.assertRegex(page, r'<input id="id_title"[^>]* required')
+        self.assertRegex(page, r'<select id="id_category"[^>]* required')
+        self.assertRegex(page, r'<option value=""[^>]*disabled')
+
     def test_isbn_match_rechecks_seller_without_caching(self):
         self.publish(isbn="080442957X")
         url = reverse("catalog:isbn_match")
