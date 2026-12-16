@@ -41,8 +41,7 @@ function setFrame(node, [valid, invalid], isInvalid) {
   node.classList.add(...(isInvalid ? invalid : valid).split(" "));
 }
 
-// ISBN 和平台上已有的書籍資料相同時的提示（設計稿 02 ISBN 已有書籍資料）。
-function showIsbnMatch(region, {title, cover}) {
+function showIsbnNotice(region, heading, text, ...extra) {
   region.replaceChildren(element(
     "div",
     "flex items-start gap-3 rounded-base p-4 bg-neutral-tertiary text-heading mt-3",
@@ -50,14 +49,33 @@ function showIsbnMatch(region, {title, cover}) {
     element(
       "div",
       "min-w-0 flex-1 text-base text-pretty wrap-anywhere",
-      element("p", "font-medium", "平台上已經有這個 ISBN 的書籍資料"),
-      element("p", "mt-1", "發布後會沿用已存的書名、作者、出版社、版次、分類和封面，你在這一區填的內容不會用到。"),
-      element("p", "mt-2 text-sm text-body", "已存的書名：" + title),
-      ...(cover ? [Object.assign(element("img", "mt-2 h-24 w-18 rounded-xs object-cover"), {
-        src: cover, alt: "封面圖預覽",
-      })] : []),
+      element("p", "font-medium", heading),
+      element("p", "mt-1", text),
+      ...extra,
     ),
   ));
+}
+
+// ISBN 和平台上已有的書籍資料相同時的提示（設計稿 02 ISBN 已有書籍資料）。
+function showIsbnMatch(region, {title, cover}) {
+  showIsbnNotice(
+    region,
+    "平台上已經有這個 ISBN 的書籍資料",
+    "發布後會沿用已存的書名、作者、出版社、版次、分類和封面，你在這一區填的內容不會用到。",
+    element("p", "mt-2 text-sm text-body", "已存的書名：" + title),
+    ...(cover ? [Object.assign(element("img", "mt-2 h-24 w-18 rounded-xs object-cover"), {
+      src: cover, alt: "封面圖預覽",
+    })] : []),
+  );
+}
+
+// ISBN 有效但平台上查不到書目時的提示。
+function showIsbnMiss(region) {
+  showIsbnNotice(
+    region,
+    "平台上還沒有這個 ISBN 的書籍資料",
+    "請在這一區填寫書名、分類等資料。這些資料發布後不能修改，之後有人輸入同一個 ISBN 時也會沿用。",
+  );
 }
 
 function describe(node, id, add, first) {
@@ -372,6 +390,8 @@ function setupIsbn(form, clearSubmitError) {
           if (field.value === before.get(field)) field.value = book[field.name];
         }
         showIsbnMatch(hint, book);
+      } else {
+        showIsbnMiss(hint);
       }
     } catch {
       // 送出時伺服器仍會重新比對。
