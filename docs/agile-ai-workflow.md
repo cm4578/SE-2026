@@ -284,11 +284,11 @@ Story 必須符合下列全部條件，才能移到 Done。
 
 - 驗收條件逐條符合，PO 已留言接受。
 - PR 經作者以外的組員審查 diff，並以「Create a merge commit」合併到 `develop`。
-- AI 的使用已記錄到 Wiki 的「AI 使用紀錄」。agent PR 已貼 `agent-pr`，PR 留言附上 prompt 與對話紀錄。
+- AI 的使用已記錄到 Wiki 的「AI 使用紀錄」。agent PR 已貼 `agent-pr`，PR 留言附上 prompt 與對話紀錄。PR #93 合併前已開始實作的 Story 見 [Q120](https://github.com/cm4578/SE-2026/wiki/PO-%E6%B1%BA%E5%AE%9A#q120-期末流程規則生效前已開始實作的-story)。
 - AI 起草的 UML 已由人修改；agent 寫的程式與測試已由人審查，有人能解釋每一行。
 - 和 `docs/notes/product-spec.md`「品質要求」有關的 Story，設計或實作符合其中的一致性、安全與個資要求。
 - 實作類 Story：依 `README.md` 的「本機啟動」步驟，在本機跑得起來。
-- 實作類 Story：規格測試在實作之前 commit，之後沒有被 agent 修改或刪除。
+- 實作類 Story：規格測試在實作之前 commit，之後沒有被 agent 修改或刪除。PR #93 合併前已開始實作的 Story 見 [Q120](https://github.com/cm4578/SE-2026/wiki/PO-%E6%B1%BA%E5%AE%9A#q120-期末流程規則生效前已開始實作的-story)。
 - 實作類 Story：CI 全部通過。
 
 ## 測試與重構
@@ -398,7 +398,7 @@ Story 起草與檢查的工具是 Claude Opus 5.5、GPT Astra 6.2／Sol 6.2。�
 - **標記**：開 PR 時貼上 `agent-pr` 標籤。
 - **拒絕**：沒有合併就關閉的 agent PR 算拒絕。關閉時留言寫出原因。
 - **合併前修改**：審查後要求修改、改完才合併的，在審查留言寫出原因，統計時另外計算。
-- **過去的 PR**：本規則生效前的 PR，依 Wiki「AI 使用紀錄」補貼 `agent-pr`。
+- **過去的 PR**：本規則生效前的 PR，依 Wiki「AI 使用紀錄」補貼 `agent-pr`。本規則生效前已開始實作的 Story 怎麼處理，見 Wiki「PO 決定」的 [Q120](https://github.com/cm4578/SE-2026/wiki/PO-%E6%B1%BA%E5%AE%9A#q120-期末流程規則生效前已開始實作的-story)。
 - **紀錄**：每個 agent PR 都要在 PR 留言附上 prompt 與對話紀錄，見「AI 使用紀錄」。
 
 ## AI 使用紀錄
