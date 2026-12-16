@@ -11,8 +11,44 @@ from PIL import Image
 from .models import CONDITION_GRADES, CONDITIONS, PAYMENT, SHIPPING, Category
 
 
+class PriceField(forms.RegexField):
+    default_error_messages = {"invalid": "請填寫 0 或正整數，限用半形數字。"}
+
+    def __init__(self, **kwargs):
+        super().__init__(regex=r"^[0-9]+\Z", **kwargs)
+
+    def clean(self, value):
+        value = super().clean(value)
+        if not value:
+            return None
+        digits = value.lstrip("0") or "0"
+        # 先依位數排除過長輸入，再轉成資料庫可儲存的 64 位元整數。
+        storage_max = 2**63 - 1
+        if len(digits) > len(str(storage_max)) or int(digits) > storage_max:
+            raise ValidationError(f"{self.label}過高，超出可儲存的整數範圍。")
+        return int(digits)
+
+
 class ListingSearchForm(forms.Form):
     q = forms.CharField(label="書名、作者或 ISBN", required=False)
+    category = forms.ModelChoiceField(
+        label="分類",
+        queryset=Category.objects.order_by("pk"),
+        required=False,
+        empty_label="全部分類",
+        error_messages={"invalid_choice": "請選擇清單中的分類。"},
+    )
+    min_price = PriceField(label="最低價", required=False)
+    max_price = PriceField(label="最高價", required=False)
+
+    def clean(self):
+        data = super().clean()
+        minimum = data.get("min_price")
+        maximum = data.get("max_price")
+        if minimum is not None and maximum is not None and minimum > maximum:
+            self.add_error("max_price", "最高價不能低於最低價。")
+            del data["min_price"]
+        return data
 
 
 def isbn_digits(value):
@@ -287,9 +323,8 @@ class ListingForm(forms.Form):
         widget=forms.Textarea(attrs={"rows": 3}),
         help_text="最多 200 字。寫出書況的細節，例如：第 3 章有幾頁螢光筆畫記。",
     )
-    price = forms.RegexField(
+    price = PriceField(
         label="售價",
-        regex=r"^[0-9]+\Z",
         help_text="新台幣整數，最低 50 元",
         widget=forms.TextInput(attrs={"inputmode": "numeric"}),
         error_messages={"invalid": "請填寫最低 50 元的新台幣整數。"},
@@ -321,12 +356,7 @@ class ListingForm(forms.Form):
                 field.widget.attrs["accept"] = "image/jpeg,image/png,image/webp"
 
     def clean_price(self):
-        digits = self.cleaned_data["price"].lstrip("0") or "0"
-        # 先依位數排除過長輸入，再轉成資料庫可儲存的 64 位元整數。
-        storage_max = 2**63 - 1
-        if len(digits) > len(str(storage_max)) or int(digits) > storage_max:
-            raise ValidationError("售價過高，超出可儲存的整數範圍。")
-        price = int(digits)
+        price = self.cleaned_data["price"]
         if price < 50:
             raise ValidationError("售價最低 50 元")
         return price
