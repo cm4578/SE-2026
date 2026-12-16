@@ -434,6 +434,12 @@ async function listingResult(response, editing) {
   throw new Error("伺服器回應格式錯誤");
 }
 
+// 錯誤都因為送出後改了 ISBN 或照片而清掉時，仍要讓賣家知道這次沒有發布。
+function resubmitMessage(editing, isbnChanged) {
+  if (isbnChanged) return "ISBN 已變更，這次沒有發布，請再送出一次。";
+  return editing ? "照片已變更，這次沒有儲存，請再送出一次。" : "照片已變更，這次沒有發布，請再送出一次。";
+}
+
 function restoreSubmit(submit) {
   window.addEventListener("pageshow", event => {
     if (!event.persisted) return;
@@ -481,9 +487,9 @@ function setupPublish(form) {
       errors = result.errors;
       if (result.failure) showFailure(summary, result.failure);
       else refreshErrors();
-      if (summary.hidden && submitted.isbn === form.elements.isbn?.value) {
+      if (summary.hidden) {
         errors = null;
-        showFailure(summary, editing ? "照片已變更，這次沒有儲存，請再送出一次。" : "照片已變更，這次沒有發布，請再送出一次。");
+        showFailure(summary, resubmitMessage(editing, submitted.isbn !== form.elements.isbn?.value));
       }
     } catch {
       showFailure(summary, failure);
