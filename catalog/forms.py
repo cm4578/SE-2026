@@ -8,7 +8,7 @@ from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from PIL import Image
 
-from .models import CONDITION_GRADES, CONDITIONS, PAYMENT, SHIPPING, Category
+from .models import CONDITION_GRADES, CONDITIONS, PAYMENT, SHIPPING, Book, Category
 
 
 class PriceField(forms.RegexField):
@@ -362,7 +362,22 @@ class ListingForm(forms.Form):
         return price
 
 
+class IsbnField(forms.CharField):
+    def __init__(self):
+        super().__init__(
+            label="ISBN",
+            max_length=20,
+            strip=False,
+            required=False,
+            help_text="可填 10 碼或 13 碼，可含連字號",
+        )
+
+    def clean(self, value):
+        return normalize_isbn(super().clean(value).strip())
+
+
 class PublishForm(ListingForm):
+    manual_required_fields = ("title", "category")
     field_order = [
         "publish_id",
         "title",
@@ -376,9 +391,12 @@ class PublishForm(ListingForm):
     publish_id = forms.UUIDField(
         label="發布識別碼", initial=uuid4, widget=forms.HiddenInput
     )
-    title = forms.CharField(label="書名", max_length=100)
+    title = forms.CharField(label="書名", max_length=100, required=False)
     category = forms.ModelChoiceField(
-        label="分類", queryset=Category.objects.order_by("pk"), empty_label="請選擇"
+        label="分類",
+        queryset=Category.objects.order_by("pk"),
+        empty_label="請選擇",
+        required=False,
     )
     author = forms.CharField(label="作者", max_length=100, required=False)
     publisher = forms.CharField(label="出版社", max_length=50, required=False)
@@ -388,12 +406,7 @@ class PublishForm(ListingForm):
         required=False,
         help_text="例如：初版、第 3 版、修訂版",
     )
-    isbn = forms.CharField(
-        label="ISBN",
-        max_length=20,
-        required=False,
-        help_text="可填 10 碼或 13 碼，可含連字號",
-    )
+    isbn = IsbnField()
     cover = forms.FileField(
         label="封面圖",
         required=False,
@@ -404,8 +417,22 @@ class PublishForm(ListingForm):
         ),
     )
 
-    def clean_isbn(self):
-        return normalize_isbn(self.cleaned_data["isbn"])
+    def clean(self):
+        cleaned = super().clean()
+        isbn = cleaned.get("isbn")
+        book = (
+            Book.objects.select_related("category").filter(isbn=isbn).first()
+            if isbn
+            else None
+        )
+        if book:
+            for name in ("title", "category", "author", "publisher", "edition"):
+                cleaned[name] = getattr(book, name)
+        else:
+            for name in self.manual_required_fields:
+                if name in cleaned and not cleaned[name]:
+                    self.add_error(name, self.fields[name].error_messages["required"])
+        return cleaned
 
     def clean_cover(self):
         if len(self.files.getlist("cover")) > 1:

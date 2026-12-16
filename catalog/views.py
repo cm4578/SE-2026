@@ -4,7 +4,7 @@ from math import ceil
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import ValidationError
+from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import Http404, JsonResponse
@@ -20,10 +20,10 @@ from orders.services import sync_orders, sync_shipping_deadlines
 
 from .forms import (
     EditListingForm,
+    IsbnField,
     ListingSearchForm,
     PublishForm,
     isbn_digits,
-    normalize_isbn,
 )
 from .models import CONDITION_GRADES, PAYMENT, SHIPPING, Book, Listing
 
@@ -236,25 +236,38 @@ def listing_create(request):
         if listing is not None:
             return published_response(request, listing, created, json_response)
     if form.is_bound and json_response:
-        return JsonResponse({"errors": dict(form.errors)}, status=422)
+        errors = {
+            name: form.errors[name]
+            for name in (NON_FIELD_ERRORS, *form.fields)
+            if name in form.errors
+        }
+        return JsonResponse({"errors": errors}, status=422)
     return render(request, "catalog/publish.html", {"form": form})
 
 
+@never_cache
 @login_required
 @require_GET
 def isbn_match(request):
     if not request.user.can_sell():
         return JsonResponse({"match": False}, status=403)
     try:
-        isbn = normalize_isbn(request.GET.get("isbn"))
-    except ValidationError:
-        isbn = None
-    title = (
-        Book.objects.filter(isbn=isbn).values_list("title", flat=True).first()
-        if isbn
-        else None
+        isbn = IsbnField().clean(request.GET.get("isbn"))
+    except ValidationError as error:
+        return JsonResponse({"title": None, "error": error.messages[0]})
+    book = Book.objects.filter(isbn=isbn).first() if isbn else None
+    if not book:
+        return JsonResponse({"title": None})
+    return JsonResponse(
+        {
+            "title": book.title,
+            "category": book.category_id,
+            "author": book.author,
+            "publisher": book.publisher,
+            "edition": book.edition,
+            "cover": book.cover.url if book.cover else None,
+        }
     )
-    return JsonResponse({"title": title})
 
 
 def owned_listing(request, pk):

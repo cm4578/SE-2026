@@ -390,6 +390,129 @@ class PublishTests(TestCase):
         self.client.force_login(other)
         self.assertContains(self.client.get(response.url), "書名")
 
+    def test_publish_existing_isbn_without_book_fields(self):
+        self.publish(isbn="080442957X", author="原作者", cover=photo())
+        original = Book.objects.get()
+        response = self.publish(isbn="0-8044 2957-X", title="", category="")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Listing.objects.latest("pk").book, original)
+        self.assertEqual(original.listing_set.count(), 2)
+        self.assertEqual(Book.objects.count(), 1)
+
+    def test_publish_error_summary_follows_book_field_order(self):
+        response = self.publish(title="", category="", isbn="123")
+        html = response.content.decode()
+        self.assertLess(
+            html.index('href="#id_title"'), html.index('href="#id_category"')
+        )
+        self.assertLess(
+            html.index('href="#id_category"'), html.index('href="#id_isbn"')
+        )
+        for label in ("書名", "分類"):
+            self.assertContains(response, f"請填寫{label}")
+            self.assertRegex(html, rf"{label}<span[^>]*>必填</span>")
+
+        response = self.client.post(
+            self.url,
+            {"publish_id": str(uuid4()), "isbn": "123"},
+            HTTP_ACCEPT="application/json",
+        )
+        self.assertEqual(
+            list(response.json()["errors"])[:3], ["title", "category", "isbn"]
+        )
+
+    def test_unknown_isbn_requires_title_and_category(self):
+        response = self.publish(isbn="080442957X", title="", category="")
+        self.assertEqual(set(response.context["form"].errors), {"title", "category"})
+        self.assertFalse(Book.objects.exists())
+        self.assertFalse(Listing.objects.exists())
+
+    def test_manual_book_fields_keep_html_required(self):
+        page = self.client.get(self.url).content.decode()
+        self.assertRegex(page, r'<input id="id_title"[^>]* required')
+        self.assertRegex(page, r'<select id="id_category"[^>]* required')
+        self.assertRegex(page, r'<option value=""[^>]*disabled')
+
+    def test_isbn_match_rechecks_seller_without_caching(self):
+        self.publish(isbn="080442957X")
+        url = reverse("catalog:isbn_match")
+        params = {"isbn": "080442957X"}
+        first = self.client.get(url, params)
+        self.assertEqual(first.json()["title"], "書名")
+        with patch.object(get_user_model(), "can_sell", return_value=False):
+            denied = self.client.get(url, params)
+        self.assertEqual(denied.status_code, 403)
+        for response in (first, denied):
+            self.assertIn("no-cache", response.headers.get("Cache-Control", ""))
+
+    def test_isbn_lookup_and_publish_share_raw_length_limit(self):
+        self.publish(isbn="080442957X")
+        url = reverse("catalog:isbn_match")
+        limit = "0" + "-" * 10 + "80442957X"
+        self.assertEqual(self.client.get(url, {"isbn": limit}).json()["title"], "書名")
+        self.assertEqual(self.publish(isbn=limit).status_code, 302)
+        for value in (limit + "-", " " + limit):
+            with self.subTest(value=value):
+                result = self.client.get(url, {"isbn": value}).json()
+                self.assertIsNone(result["title"])
+                form = self.publish(isbn=value).context["form"]
+                self.assertEqual(result["error"], form.errors["isbn"][0])
+        self.assertEqual(Listing.objects.count(), 2)
+
+    def test_isbn_match_returns_saved_book_fields(self):
+        self.publish(
+            isbn="080442957X",
+            author="作者",
+            publisher="出版社",
+            edition="初版",
+            cover=photo(),
+        )
+        book = Book.objects.get()
+        response = self.client.get(
+            reverse("catalog:isbn_match"), {"isbn": "0-8044　2957-X"}
+        )
+        self.assertEqual(
+            response.json(),
+            {
+                "title": "書名",
+                "category": book.category_id,
+                "author": "作者",
+                "publisher": "出版社",
+                "edition": "初版",
+                "cover": book.cover.url,
+            },
+        )
+
+    def test_invalid_isbn_shows_error_without_lookup_or_save(self):
+        url = reverse("catalog:isbn_match")
+        message = "ISBN 格式或檢查碼不正確，請修正或清空"
+        for value in ("0X0442957X", "0804429571", "9780804429574", "０80442957X"):
+            with self.subTest(isbn=value):
+                with patch.object(Book.objects, "filter") as lookup:
+                    response = self.client.get(url, {"isbn": value})
+                lookup.assert_not_called()
+                self.assertEqual(response.json(), {"title": None, "error": message})
+                self.assertContains(self.publish(isbn=value), message)
+        self.assertFalse(Book.objects.exists())
+        self.assertFalse(Listing.objects.exists())
+        self.assertEqual(self.client.get(url, {"isbn": ""}).json(), {"title": None})
+        self.assertEqual(self.publish(isbn="").status_code, 302)
+        self.assertIsNone(Book.objects.get().isbn)
+
+    def test_isbn_miss_keeps_input_for_manual_publish_without_conversion(self):
+        self.publish(isbn="080442957X")
+        url = reverse("catalog:isbn_match")
+        value = "978-0 8044-2957-3"
+        self.assertEqual(self.client.get(url, {"isbn": value}).json(), {"title": None})
+        form = self.publish(isbn=value, title="").context["form"]
+        self.assertEqual(form["isbn"].value(), value)
+        self.assertEqual(self.publish(isbn=value, title="十三碼版").status_code, 302)
+        result = self.client.get(url, {"isbn": value}).json()
+        self.assertEqual(result["title"], "十三碼版")
+        self.assertIsNone(result["cover"])
+        self.assertEqual(Listing.objects.latest("pk").book.isbn, "9780804429573")
+        self.assertEqual(Book.objects.count(), 2)
+
     def test_isbn_hint_uses_existing_title(self):
         self.publish(isbn="080442957X")
         url = reverse("catalog:isbn_match")
