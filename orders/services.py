@@ -20,6 +20,34 @@ def my_orders(user):
     return Order.objects.filter(Q(buyer=user) | Q(listing__seller=user))
 
 
+def active_review_deadline(order: Order, reviewer) -> datetime | None:
+    if (
+        reviewer.is_deleted
+        or order.status != Order.Status.COMPLETED
+        or order.completed_at is None
+    ):
+        return None
+    deadline = order.completed_at + timedelta(days=settings.REVIEW_DEADLINE_DAYS)
+    return deadline if timezone.now() < deadline else None
+
+
+def submit_review(order: Order, reviewer, *, stars: int, comment: str) -> bool:
+    if reviewer.pk == order.buyer_id:
+        reviewee = order.seller
+    elif reviewer.pk == order.listing.seller_id:
+        reviewee = order.buyer
+    else:
+        raise NotOrderParty
+    if active_review_deadline(order, reviewer) is None:
+        return False
+    # 並行新增撞到唯一約束時，get_or_create 會重讀原評價，不覆寫內容。
+    _, created = order.reviews.get_or_create(
+        reviewer=reviewer,
+        defaults={"reviewee": reviewee, "stars": stars, "comment": comment},
+    )
+    return created
+
+
 def has_open_orders(user):
     orders = my_orders(user)
     sync_orders(orders)
@@ -71,7 +99,7 @@ class OrderNotPendingShipment(Exception):
 
 
 class NotOrderParty(Exception):
-    """只有這筆訂單的買家或賣家能取消。"""
+    """只有這筆訂單的買家或賣家能操作。"""
 
 
 class MissingCancellationReason(ValueError):
