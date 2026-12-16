@@ -1,9 +1,6 @@
 {% extends "base.html" %}
 {% load static l10n %}
 {% block title %}{{ listing.book.title }}｜二手書交易平台{% endblock %}
-{% block email_banner %}
-    {% if managing or not user.is_suspended %}{{ block.super }}{% endif %}
-{% endblock %}
 {% block main_class %}px-4 pt-4 pb-12 lg:py-12{% endblock %}
 {% block content %}
     {% if managing %}
