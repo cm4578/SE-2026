@@ -1,0 +1,5 @@
+{% extends "admin/change_list.html" %}
+{% block result_list %}
+    {% if cl.query and not cl.result_count %}<p>找不到符合條件的使用者</p>{% endif %}
+    {{ block.super }}
+{% endblock %}

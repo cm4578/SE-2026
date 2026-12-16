@@ -6,10 +6,12 @@ from django.contrib.auth.forms import AdminPasswordChangeForm
 from django.contrib.auth.hashers import make_password
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.http import Http404
 from django.shortcuts import redirect, render
+from django.urls import path
 from django.utils import timezone
+from django.views.decorators.http import require_http_methods
 
 from backoffice.models import AdminLog
 from backoffice.services import record_admin_action
@@ -57,12 +59,18 @@ class UserAdmin(BaseUserAdmin):
         "first_name",
         "last_name",
         "email_verified",
-        "is_staff",
+        "role",
+        "is_suspended",
         "pending_deletion",
     ]
-    search_fields = ["email", "first_name", "last_name"]
+    search_fields = ["nickname", "email"]
+    search_help_text = "搜尋暱稱或註冊 Email"
+
     fieldsets = [
-        (None, {"fields": ["email", "password", "email_verified"]}),
+        (
+            None,
+            {"fields": ["suspension_status", "email", "password", "email_verified"]},
+        ),
         ("個人資料", {"fields": ["nickname", "first_name", "last_name"]}),
         (
             "權限",
@@ -88,19 +96,102 @@ class UserAdmin(BaseUserAdmin):
         ),
     ]
 
+    def get_search_results(self, request, queryset, search_term):
+        keyword = search_term.strip()
+        if keyword:
+            queryset = queryset.filter(
+                Q(nickname__icontains=keyword) | Q(email__icontains=keyword)
+            )
+        return queryset, False
+
+    @admin.display(description="角色")
+    def role(self, obj):
+        return "管理員" if obj.is_admin() else "一般使用者"
+
+    @admin.display(description="停權狀態")
+    def suspension_status(self, obj):
+        return "停權中" if obj.is_suspended else "正常"
+
     def get_readonly_fields(self, request, obj=None):
         readonly_fields = super().get_readonly_fields(request, obj)
         if obj is None:
             return readonly_fields
         # 變更 Email 留到後續（PO 決定 Q4）。在後台改 Email 時，新地址會沿用
         # 舊地址的驗證狀態，寄到舊地址的驗證連結也還能用，所以只能查看。
-        return [*readonly_fields, "email"]
+        return [*readonly_fields, "email", "suspension_status"]
+
+    def get_urls(self):
+        view = self.admin_site.admin_view(
+            require_http_methods(["GET", "POST"])(self.suspension_view)
+        )
+        return [
+            path(
+                "<int:object_id>/suspend/",
+                view,
+                {"suspend": True},
+                name="accounts_user_suspend",
+            ),
+            path(
+                "<int:object_id>/unsuspend/",
+                view,
+                {"suspend": False},
+                name="accounts_user_unsuspend",
+            ),
+            *super().get_urls(),
+        ]
+
+    def suspension_view(self, request, object_id, suspend):
+        user = self.get_object(request, object_id)
+        if user is None:
+            raise Http404
+        if not self.has_change_permission(request, user) or (
+            suspend and user.is_admin()
+        ):
+            raise PermissionDenied
+        if request.method == "POST":
+            self._set_suspension(request, user, suspend)
+            return redirect("admin:accounts_user_change", user.pk)
+        context = {
+            **self.admin_site.each_context(request),
+            "title": "停權使用者" if suspend else "解除停權",
+            "opts": self.opts,
+            "target": user,
+            "suspend": suspend,
+        }
+        return render(request, "accounts/confirm_suspension.html", context)
 
     def change_view(self, request, object_id, form_url="", extra_context=None):
         try:
             return super().change_view(request, object_id, form_url, extra_context)
         except AccountDeleted:
             return self._deleted_response(request)
+
+    @transaction.atomic
+    def _set_suspension(self, request, user, suspended):
+        target = User.objects.filter(
+            pk=user.pk, is_deleted=False, is_suspended=not suspended
+        )
+        if suspended:
+            target = target.exclude(is_staff=True, is_superuser=True)
+        if not target.update(is_suspended=suspended):
+            self.message_user(request, "帳號狀態已變更，未執行操作。", messages.WARNING)
+            return
+        action = (
+            AdminLog.Action.SUSPEND_USER
+            if suspended
+            else AdminLog.Action.UNSUSPEND_USER
+        )
+        record_admin_action(
+            actor=request.user,
+            action=action,
+            target_type="使用者",
+            target_id=user.pk,
+            result="成功",
+            before_state="正常" if suspended else "停權",
+            after_state="停權" if suspended else "正常",
+        )
+        self.log_change(request, user, action.label)
+        self.message_user(request, f"已{action.label}。", messages.SUCCESS)
 
     def user_change_password(self, request, id, form_url=""):
         try:

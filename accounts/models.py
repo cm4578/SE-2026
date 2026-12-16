@@ -16,7 +16,10 @@ class UserManager(BaseUserManager):
     def eligible_sellers(self):
         """供條件式更新在寫入當下檢查 can_sell() 的資格。"""
         return self.filter(
-            email_verified=True, deletion_request_id=None, is_deleted=False
+            email_verified=True,
+            is_suspended=False,
+            deletion_request_id=None,
+            is_deleted=False,
         )
 
     @classmethod
@@ -64,6 +67,7 @@ class User(AbstractUser):
     nickname = models.CharField("暱稱", max_length=20)
     # 不能用 is_active 表示：未驗證的帳號也要能登入（#12 驗收條件 1）。
     email_verified = models.BooleanField("Email 已驗證", default=False)
+    is_suspended = models.BooleanField("停權", default=False, editable=False)
     # 撤回後再申請會拿到新編號，避免舊的確認頁處理到新申請。
     deletion_request_id = models.UUIDField("刪除申請編號", null=True, editable=False)
     is_deleted = models.BooleanField("已刪除", default=False, editable=False)
@@ -94,17 +98,19 @@ class User(AbstractUser):
         return "已刪除的使用者" if self.is_deleted else self.nickname
 
     def can_trade(self) -> bool:
-        """新交易須驗證 Email。申請刪除中或已刪除的帳號不能發起新交易。"""
+        """停權與刪除申請只限制新交易，既有訂單照常處理。"""
         return (
-            self.email_verified and not self.deletion_request_id and not self.is_deleted
+            self.email_verified
+            and not self.is_suspended
+            and not self.deletion_request_id
+            and not self.is_deleted
         )
 
     def can_sell(self) -> bool:
         """回傳帳號能否發布新刊登或重新上架。
 
         其他模組透過這個方法判斷賣家資格，不直接讀帳號欄位。
-        目前由 can_trade() 檢查 Email 驗證、刪除申請及已刪除狀態（#14）。
-        新增停權（#29）時，須同步更新 UserManager.eligible_sellers() 與 Listing.PUBLIC。
+        資格變更時，須同步檢查 UserManager.eligible_sellers() 與 Listing.PUBLIC。
         管理員下架限制只適用於個別刊登，由 Listing.PUBLIC 與重新上架時另行檢查。
         """
         return self.can_trade()
@@ -113,8 +119,6 @@ class User(AbstractUser):
         """回傳帳號能否下單。
 
         其他模組透過這個方法判斷買家資格，不直接讀帳號欄位。
-        目前由 can_trade() 檢查 Email 驗證、刪除申請及已刪除狀態（#14）。
-        新增停權（#29）等條件時，只需在帳號模組更新資格判斷。
         """
         return self.can_trade()
 

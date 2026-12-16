@@ -56,6 +56,14 @@ class PublishTests(TestCase):
             self.client.get(self.url), reverse("accounts:login") + "?next=" + self.url
         )
 
+    def test_suspended_seller_cannot_publish(self):
+        self.user.is_suspended = True
+        self.user.save()
+        for response in (self.client.get(self.url), self.publish()):
+            self.assertNotContains(response, 'name="title"')
+            self.assertNotContains(response, "重寄驗證信")
+        self.assertFalse(Listing.objects.exists())
+
     def test_unverified_cannot_publish(self):
         self.user.email_verified = False
         self.user.save()

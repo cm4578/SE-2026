@@ -60,6 +60,7 @@ class Listing(models.Model):
     PUBLIC = models.Q(
         status="上架中",
         admin_restricted=False,
+        seller__is_suspended=False,
         seller__deletion_request_id=None,
         seller__is_deleted=False,
     )
