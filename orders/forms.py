@@ -1,6 +1,8 @@
 from django import forms
 from django.core.validators import RegexValidator
 
+from catalog.forms import PhotosField
+
 PHONE_ERROR = "手機號碼要是 09 開頭的 10 碼數字"
 
 # 物流方式需要的收件欄位（F1）。沒選到的欄位清空，不保存（#21 跨 Story 品質要求）。
@@ -85,3 +87,16 @@ class OrderForm(forms.Form):
             elif not cleaned.get(name) and name not in self.errors:
                 self.add_error(name, f"請填寫{self.fields[name].label}")
         return cleaned
+
+
+class DisputeForm(forms.Form):
+    reason = forms.CharField(
+        label="爭議原因", max_length=200, error_messages={"required": "請填寫爭議原因"}
+    )
+    photos = PhotosField(label="書況實拍照")
+
+
+class DisputeResponseForm(forms.Form):
+    response = forms.CharField(
+        label="賣家回應", max_length=200, error_messages={"required": "請填寫賣家回應"}
+    )
