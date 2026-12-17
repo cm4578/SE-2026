@@ -23,6 +23,7 @@ def my_orders(user):
 def active_review_deadline(order: Order, reviewer) -> datetime | None:
     if (
         reviewer.is_deleted
+        or reviewer.is_suspended
         or order.status != Order.Status.COMPLETED
         or order.completed_at is None
     ):

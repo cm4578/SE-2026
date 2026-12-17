@@ -121,13 +121,14 @@ class SuspensionAdminTests(TestCase):
         self.assertEqual((log.before_state, log.after_state), ("停權", "正常"))
 
     def test_operation_get_does_not_change_state_or_log(self):
-        for suspended, url, title, label in (
-            (False, self.suspend, "停權使用者", "確認停權"),
-            (True, self.unsuspend, "解除停權", "確認解除停權"),
+        for suspended, url, title, label, note in (
+            (False, self.suspend, "停權使用者", "確認停權", "重新上架或評價"),
+            (True, self.unsuspend, "解除停權", "確認解除停權", "重新上架與評價"),
         ):
             User.objects.filter(pk=self.member.pk).update(is_suspended=suspended)
             page = self.client.get(url)
             self.assertContains(page, title)
+            self.assertContains(page, note)
             self.assertContains(page, self.member.nickname)
             self.assertContains(page, self.member.email)
             self.assertContains(page, f'value="{label}"')

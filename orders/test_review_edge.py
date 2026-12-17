@@ -38,6 +38,23 @@ class ReviewEdgeTests(ShipTestData):
         self.assertRedirects(self.client.post(self.url, {"stars": 5}), self.detail)
         self.assertEqual(models.Review.objects.get().reviewer, self.buyer)
 
+    def test_suspension_blocks_review_but_keeps_sent_one(self):
+        """Q125：停權期間不能評價，停權前送出的評價照常顯示。"""
+        self.assertRedirects(self.client.post(self.url, {"stars": 4}), self.detail)
+        for user in (self.buyer, self.seller):
+            user.is_suspended = True
+            user.save(update_fields=["is_suspended"])
+        self.assertContains(self.client.get(self.detail), "我送出的評價")
+        self.client.force_login(self.seller)
+        self.assertNotContains(self.client.get(self.detail), self.url)
+        page = self.client.post(self.url, {"stars": 5}, follow=True)
+        self.assertContains(page, "這筆訂單目前無法再送出評價。")
+        self.assertEqual(models.Review.objects.get().reviewer, self.buyer)
+        self.seller.is_suspended = False
+        self.seller.save(update_fields=["is_suspended"])
+        self.assertRedirects(self.client.post(self.url, {"stars": 5}), self.detail)
+        self.assertEqual(models.Review.objects.count(), 2)
+
     @override_settings(REVIEW_DEADLINE_DAYS=1)
     def test_shortened_deadline(self):
         self.order.completed_at -= timedelta(days=2)
