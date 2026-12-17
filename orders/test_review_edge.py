@@ -1,6 +1,7 @@
 from datetime import timedelta
 from uuid import uuid4
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.test import override_settings
 from django.urls import reverse
@@ -54,6 +55,13 @@ class ReviewEdgeTests(ShipTestData):
         self.seller.save(update_fields=["is_suspended"])
         self.assertRedirects(self.client.post(self.url, {"stars": 5}), self.detail)
         self.assertEqual(models.Review.objects.count(), 2)
+
+    def test_deadline_shows_minutes_without_seconds(self):
+        deadline = timezone.localtime(
+            self.order.completed_at + timedelta(days=settings.REVIEW_DEADLINE_DAYS)
+        )
+        page = self.client.get(self.detail)
+        self.assertContains(page, f"請在 {deadline:%Y/%m/%d %H:%M} 前送出評價。")
 
     @override_settings(REVIEW_DEADLINE_DAYS=1)
     def test_shortened_deadline(self):

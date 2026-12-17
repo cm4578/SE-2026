@@ -12,7 +12,7 @@
                 評價買家
             {% endif %}
         </h2>
-        <p class="mt-2 text-sm text-body-subtle tabular-nums">請在 {{ review_deadline|date:"Y/m/d H:i:s" }} 前送出評價。</p>
+        <p class="mt-2 text-sm text-body-subtle tabular-nums">請在 {{ review_deadline|date:"Y/m/d H:i" }} 前送出評價。</p>
         <form action="{% url 'orders:review' order.pk %}"
               method="post"
               class="mt-4 space-y-4"
