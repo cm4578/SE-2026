@@ -29,5 +29,8 @@ class Migration(migrations.Migration):
                 ('image', models.ImageField(upload_to='disputes/', verbose_name='書況照片')),
                 ('dispute', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='photos', to='orders.dispute')),
             ],
+            options={
+                'ordering': ['pk'],
+            },
         ),
     ]

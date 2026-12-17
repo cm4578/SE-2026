@@ -148,5 +148,8 @@ class DisputePhoto(models.Model):
     )
     image = models.ImageField("書況照片", upload_to="disputes/")
 
+    class Meta:
+        ordering = ["pk"]
+
     def __str__(self):
         return f"書況爭議 {self.dispute_id} 的照片 {self.pk}"

@@ -106,3 +106,9 @@ class DisputeEdgeTests(ShipTestData):
         self.assertContains(self.client.get(self.detail), hint)
         self.client.force_login(self.seller)
         self.assertNotContains(self.client.get(self.detail), "前確認收貨或提出書況爭議")
+
+    def test_photos_keep_upload_order(self):
+        self.submit()
+        photos = self.order.dispute.photos.all()
+        self.assertTrue(photos.ordered)
+        self.assertEqual([p.pk for p in photos], sorted(p.pk for p in photos))
