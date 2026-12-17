@@ -1,5 +1,7 @@
 """#38 查看平均星等與公開評價的邊界測試。"""
 
+import re
+from decimal import Decimal
 from uuid import uuid4
 
 from django.test import TestCase
@@ -7,7 +9,11 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .models import Order, Review
+from .templatetags.ratings import star_widths
 from .tests import create_listing, create_user
+
+# orders/stars.html 畫的每一顆星，括號裡是星星大小。
+STAR = r'<svg class="size-(\d)" viewBox="0 0 24 24">'
 
 
 class RatingEdgeTests(TestCase):
@@ -41,10 +47,15 @@ class RatingEdgeTests(TestCase):
                 comment=comment,
             )
 
+    def assert_rating(self, page, average, count):
+        """畫面顯示「4.2（12 則評價）」，報讀軟體念「平均 4.2 顆星（12 則評價）」。"""
+        self.assertContains(page, f"{average}（{count} 則評價）")
+        self.assertContains(page, f"平均 {average} 顆星（{count} 則評價）")
+
     def test_rounding_avoids_float_error(self):
         """81 / 20 = 4.05。用浮點數算是 4.0499…，會捨成 4.0。"""
         self.receive(5, *[4] * 19)
-        self.assertContains(self.client.get(self.url), "平均 4.1 顆星（20 則評價）")
+        self.assert_rating(self.client.get(self.url), "4.1", 20)
 
     def test_count_next_to_average(self):
         """PO 決定：平均星等旁邊顯示評價筆數。"""
@@ -52,9 +63,46 @@ class RatingEdgeTests(TestCase):
         listing_url = reverse("catalog:listing_detail", args=[self.listing.pk])
         for url in (listing_url, self.url):
             with self.subTest(url=url):
-                self.assertContains(self.client.get(url), "平均 5.0 顆星（1 則評價）")
+                self.assert_rating(self.client.get(url), "5.0", 1)
         self.receive(4)
-        self.assertContains(self.client.get(self.url), "平均 4.5 顆星（2 則評價）")
+        self.assert_rating(self.client.get(self.url), "4.5", 2)
+
+    def test_star_widths(self):
+        """平均照星形的寬度比例填滿，星形在 x = 2 到 22 之間。"""
+        for value, widths in (
+            (Decimal("4.2"), [24, 24, 24, 24, 6]),
+            (Decimal("2.5"), [24, 24, 12, 0, 0]),
+            (Decimal("1.0"), [24, 0, 0, 0, 0]),
+            (5, [24] * 5),
+            (3, [24, 24, 24, 0, 0]),
+        ):
+            with self.subTest(value=value):
+                self.assertEqual(star_widths(value), widths)
+
+    def test_stars_hidden_from_screen_readers(self):
+        """PO 決定改成星星：星星不給報讀軟體念，另外寫出星等文字。"""
+        self.receive(5, 4)
+        page = self.client.get(self.url)
+        content = page.content.decode()
+        # 平均 4.5 的星星大一號，第 5 顆填一半；兩筆評價各 5 顆。
+        self.assertEqual(re.findall(STAR, content), ["5"] * 5 + ["4"] * 10)
+        self.assertEqual(len(re.findall(r'aria-hidden="true">\s*' + STAR, content)), 3)
+        self.assertRegex(content, r'<svg\s+width="12.0"\s+height="24"')
+        for text in ("5 顆星", "4 顆星"):
+            self.assertContains(page, f'<span class="sr-only">{text}</span>', html=True)
+
+    def test_own_review_drawn_as_stars(self):
+        """PO 決定：訂單詳情的「我送出的評價」也改成星星（修改 Q126 第 3 點）。"""
+        self.receive(3)
+        self.client.force_login(self.buyer)
+        page = self.client.get(reverse("orders:detail", args=[Order.objects.get().pk]))
+        content = page.content.decode()
+        self.assertContains(page, "我送出的評價")
+        self.assertEqual(re.findall(STAR, content), ["4"] * 5)
+        self.assertEqual(
+            len(re.findall(r'<svg\s+width="24"\s+height="24"', content)), 3
+        )
+        self.assertContains(page, '<span class="sr-only">3 顆星</span>', html=True)
 
     def test_reviewer_nickname_shown(self):
         """PO 決定：每筆評價顯示評價者的暱稱。"""
@@ -109,7 +157,7 @@ class RatingEdgeTests(TestCase):
                 setattr(self.seller, field, value)
                 self.seller.save(update_fields=[field])
                 page = self.client.get(self.url)
-                self.assertContains(page, "平均 2.0 顆星（1 則評價）")
+                self.assert_rating(page, "2.0", 1)
                 self.assertContains(page, "回覆很慢")
 
     def test_own_listing_page_shows_rating(self):
@@ -119,7 +167,7 @@ class RatingEdgeTests(TestCase):
         url = reverse("catalog:listing_manage", args=[self.listing.pk])
         page = self.client.get(url)
         self.assertContains(page, f'href="{self.url}"')
-        self.assertContains(page, "平均 3.0 顆星（1 則評價）")
+        self.assert_rating(page, "3.0", 1)
 
     def test_checkout_seller_is_plain_text(self):
         """下單頁的賣家暱稱不加連結，入口只有刊登詳細頁與訂單頁（Q33）。"""
