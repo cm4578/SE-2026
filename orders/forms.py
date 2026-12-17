@@ -15,6 +15,25 @@ class CancelOrderForm(forms.Form):
     )
 
 
+class ReviewForm(forms.Form):
+    stars = forms.TypedChoiceField(
+        label="星等",
+        choices=[(n, f"{n} 顆星") for n in range(1, 6)],
+        coerce=int,
+        widget=forms.RadioSelect,
+        error_messages={
+            "required": "請選擇星等",
+            "invalid_choice": "請選擇 1 到 5 顆星",
+        },
+    )
+    comment = forms.CharField(
+        label="留言（選填）",
+        max_length=200,
+        required=False,
+        error_messages={"max_length": "留言最多 200 字"},
+    )
+
+
 class OrderForm(forms.Form):
     shipping = forms.ChoiceField(
         label="物流方式",

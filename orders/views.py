@@ -19,7 +19,13 @@ from accounts.models import RecipientInfo
 from catalog.models import Listing
 from config.notices import pop_notice
 
-from .forms import CancelOrderForm, DisputeForm, DisputeResponseForm, OrderForm
+from .forms import (
+    CancelOrderForm,
+    DisputeForm,
+    DisputeResponseForm,
+    OrderForm,
+    ReviewForm,
+)
 from .models import Order
 from .services import (
     CancellationFailed,
@@ -29,6 +35,7 @@ from .services import (
     NotOrderSeller,
     OrderNotPendingShipment,
     OrderRejected,
+    active_review_deadline,
     can_dispute,
     cancel_order,
     cancellation_source,
@@ -38,6 +45,7 @@ from .services import (
     place_order,
     respond_to_dispute,
     ship_order,
+    submit_review,
     sync_orders,
     sync_shipping_deadlines,
 )
@@ -127,7 +135,7 @@ def order_detail(request, pk):
 
 
 def render_order_detail(
-    request, pk, cancel_form, dispute_form=None, response_form=None
+    request, pk, cancel_form, review_form=None, dispute_form=None, response_form=None
 ):
     orders = my_orders(request.user).filter(pk=pk)
     sync_orders(orders)
@@ -147,6 +155,14 @@ def render_order_detail(
         response_form = response_form or DisputeResponseForm()
     elif response_form:
         return response_unavailable(request, pk)
+    deadline = active_review_deadline(order, request.user)
+    review = None
+    if order.status == Order.Status.COMPLETED:
+        review = order.reviews.filter(reviewer=request.user).first()
+    if deadline and not review:
+        review_form = review_form or ReviewForm()
+    elif review_form is not None:
+        return redirect_review_unavailable(request, pk)
     return render(
         request,
         "orders/detail.html",
@@ -156,6 +172,9 @@ def render_order_detail(
             "dispute_form": dispute_form,
             "response_form": response_form,
             "cancel_form": cancel_form,
+            "review_form": review_form,
+            "review": review,
+            "review_deadline": deadline,
             "photo": order.listing.photos.first(),
             "shipment": getattr(order, "shipment", None),
             "notice": pop_notice(request, order_notice_tag(order.pk)),
@@ -299,10 +318,38 @@ def order_cancel(request, pk):
     return redirect("orders:detail", pk=pk)
 
 
+def redirect_review_unavailable(request, pk):
+    messages.error(
+        request, "這筆訂單目前無法再送出評價。", extra_tags=order_notice_tag(pk)
+    )
+    return redirect("orders:detail", pk=pk)
+
+
 def dispute_unavailable(request, pk):
     messages.error(
         request, "這筆訂單目前無法提出書況爭議。", extra_tags=order_notice_tag(pk)
     )
+    return redirect("orders:detail", pk=pk)
+
+
+@login_required_to_detail
+@require_POST
+def order_review(request, pk):
+    form = ReviewForm(request.POST)
+    if not form.is_valid():
+        return render_order_detail(request, pk, CancelOrderForm(), form)
+    tag = order_notice_tag(pk)
+    try:
+        orders = my_orders(request.user).filter(pk=pk)
+        sync_orders(orders)
+        order = get_object_or_404(orders.select_related("listing__seller", "buyer"))
+        if not submit_review(order, request.user, **form.cleaned_data):
+            return redirect_review_unavailable(request, pk)
+    except DatabaseError:
+        logger.exception("訂單 %s 送出評價失敗", pk)
+        messages.error(request, "送出評價失敗，請稍後再試。", extra_tags=tag)
+    else:
+        messages.success(request, "已送出評價", extra_tags=tag)
     return redirect("orders:detail", pk=pk)
 
 

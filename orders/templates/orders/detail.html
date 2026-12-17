@@ -122,6 +122,9 @@
             {% if dispute_form or order.dispute %}
                 {% include "orders/dispute.html" %}
             {% endif %}
+            {% if review or review_form %}
+                {% include "orders/review.html" %}
+            {% endif %}
             {% if shipment %}
                 <section class="mt-8 border-t border-default pt-6"
                          aria-labelledby="shipping-info">

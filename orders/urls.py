@@ -19,4 +19,5 @@ urlpatterns = [
         views.order_dispute_response,
         name="dispute_response",
     ),
+    path("<int:pk>/review/", views.order_review, name="review"),
 ]
