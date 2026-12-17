@@ -1,9 +1,14 @@
 {% comment %}
     平均星等與評價筆數（Q32、Q33、Q51），用在刊登詳細頁與公開評價頁。
-    rating：`orders.services.rating_summary()` 的結果。
+    rating：`orders.services.rating_summary()` 的結果；star_size：見 orders/stars.html。
+    畫面顯示星星與「4.2（12 則評價）」，報讀軟體念「平均 4.2 顆星（12 則評價）」。
 {% endcomment %}
 {% if rating.count %}
-    平均 {{ rating.average }} 顆星（{{ rating.count }} 則評價）
+    <span class="inline-flex items-center gap-2">
+        {% include "orders/stars.html" with value=rating.average %}
+        <span aria-hidden="true">{{ rating.average }}（{{ rating.count }} 則評價）</span>
+        <span class="sr-only">平均 {{ rating.average }} 顆星（{{ rating.count }} 則評價）</span>
+    </span>
 {% else %}
     尚無評價
 {% endif %}
