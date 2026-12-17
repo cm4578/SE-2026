@@ -3,6 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from django.conf import settings
 from django.db import DatabaseError
 from django.test import override_settings
 from django.urls import reverse
@@ -94,3 +95,14 @@ class DisputeEdgeTests(ShipTestData):
             self.client.post(self.reply_url, {"response": "回應"}), self.detail
         )
         self.assertEqual(self.order.dispute.seller_response, "")
+
+    def test_buyer_sees_receipt_deadline(self):
+        """Q128 第 6 點：待確認收貨時，買家的狀態卡顯示收貨確認期限。"""
+        deadline = timezone.localtime(
+            self.order.shipment.picked_up_at
+            + timedelta(hours=settings.RECEIPT_CONFIRMATION_HOURS)
+        )
+        hint = f"請在 {deadline:%Y/%m/%d %H:%M} 前確認收貨或提出書況爭議。"
+        self.assertContains(self.client.get(self.detail), hint)
+        self.client.force_login(self.seller)
+        self.assertNotContains(self.client.get(self.detail), "前確認收貨或提出書況爭議")

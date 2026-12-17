@@ -43,6 +43,7 @@ from .services import (
     my_orders,
     open_dispute,
     place_order,
+    receipt_deadline,
     respond_to_dispute,
     ship_order,
     submit_review,
@@ -163,6 +164,7 @@ def render_order_detail(
         review_form = review_form or ReviewForm()
     elif review_form is not None:
         return redirect_review_unavailable(request, pk)
+    shipment = getattr(order, "shipment", None)
     return render(
         request,
         "orders/detail.html",
@@ -176,7 +178,8 @@ def render_order_detail(
             "review": review,
             "review_deadline": deadline,
             "photo": order.listing.photos.first(),
-            "shipment": getattr(order, "shipment", None),
+            "shipment": shipment,
+            "receipt_deadline": shipment and receipt_deadline(shipment),
             "notice": pop_notice(request, order_notice_tag(order.pk)),
             "nav_current": "orders",
         },
