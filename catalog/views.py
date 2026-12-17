@@ -16,7 +16,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from accounts.models import User
 from config.notices import pop_notice
 from orders.models import Order
-from orders.services import sync_orders, sync_shipping_deadlines
+from orders.services import rating_summary, sync_orders, sync_shipping_deadlines
 
 from .forms import (
     EditListingForm,
@@ -314,6 +314,7 @@ def listing_detail(request, pk, managing=False):
             and request.user.can_sell(),
             "nav_current": "listings" if managing else None,
             "notice": notice,
+            "seller_rating": rating_summary(listing.seller),
             "photos": list(listing.photos.all()),
             "description": CONDITION_GRADES[listing.condition][1],
             "shipping": "、".join(

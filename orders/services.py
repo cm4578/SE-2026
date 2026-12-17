@@ -1,15 +1,17 @@
 import logging
+from dataclasses import dataclass
 from datetime import datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import F, Q, QuerySet
+from django.db.models import Count, F, Q, QuerySet, Sum
 from django.utils import timezone
 
 from accounts.models import User
 from catalog.models import Listing
 
-from .models import Order, Shipment
+from .models import Order, Review, Shipment
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +49,41 @@ def submit_review(order: Order, reviewer, *, stars: int, comment: str) -> bool:
         defaults={"reviewee": reviewee, "stars": stars, "comment": comment},
     )
     return created
+
+
+@dataclass(frozen=True)
+class RatingSummary:
+    """使用者收到的評價筆數與平均星等。還沒有評價時，平均是 None。"""
+
+    average: Decimal | None
+    count: int
+
+
+def rating_summary(user) -> RatingSummary:
+    """依 #37 成功送出的評價全部算進平均（Q51），四捨五入到小數點後一位（Q32）。
+
+    帳號刪除前後收到的評價都算。平均用十進位計算：round() 會把 4.25 捨成 4.2，
+    浮點數也可能把 4.05 算成 4.0。
+    """
+    totals = Review.objects.filter(reviewee=user).aggregate(
+        total=Sum("stars"), count=Count("pk")
+    )
+    if not totals["count"]:
+        return RatingSummary(average=None, count=0)
+    average = Decimal(totals["total"]) / totals["count"]
+    return RatingSummary(
+        average=average.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP),
+        count=totals["count"],
+    )
+
+
+def received_reviews(user) -> QuerySet[Review]:
+    """使用者收到的評價，依送出時間由新到舊（同 Q60、Q102）。"""
+    return (
+        Review.objects.filter(reviewee=user)
+        .select_related("reviewer")
+        .order_by("-created_at", "-pk")
+    )
 
 
 def has_open_orders(user):

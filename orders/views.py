@@ -15,7 +15,7 @@ from django.views.decorators.http import (
     require_POST,
 )
 
-from accounts.models import RecipientInfo
+from accounts.models import RecipientInfo, User
 from catalog.models import Listing
 from config.notices import pop_notice
 
@@ -35,6 +35,8 @@ from .services import (
     confirm_receipt,
     my_orders,
     place_order,
+    rating_summary,
+    received_reviews,
     ship_order,
     submit_review,
     sync_orders,
@@ -44,6 +46,7 @@ from .services import (
 logger = logging.getLogger(__name__)
 
 MY_ORDERS_PAGE_SIZE = 10
+REVIEWS_PAGE_SIZE = 10
 
 # 個人檔案的收件資訊欄位，名稱和下單表單相同（F1）。
 RECIPIENT_FIELDS = ("recipient_name", "phone", "pickup_store", "address")
@@ -164,6 +167,27 @@ def requested_page(value) -> int:
         return max(int(value), 1)
     except (TypeError, ValueError):
         return 1
+
+
+@require_GET
+def user_reviews(request, pk):
+    """公開評價頁：訪客也能看，帳號刪除後照常顯示，名稱改成「已刪除的使用者」。"""
+    reviewee = get_object_or_404(User, pk=pk)
+    rating = rating_summary(reviewee)
+    # 「看更多評價」的做法同我的訂單：第 N 頁顯示前 10×N 筆（Q95）。
+    last_page = max(ceil(rating.count / REVIEWS_PAGE_SIZE), 1)
+    page = min(requested_page(request.GET.get("page")), last_page)
+    shown = page * REVIEWS_PAGE_SIZE
+    return render(
+        request,
+        "orders/user_reviews.html",
+        {
+            "reviewee": reviewee,
+            "rating": rating,
+            "reviews": list(received_reviews(reviewee)[:shown]),
+            "next_page": page + 1 if shown < rating.count else None,
+        },
+    )
 
 
 @login_required

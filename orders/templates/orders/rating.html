@@ -1,0 +1,9 @@
+{% comment %}
+    平均星等與評價筆數（Q32、Q33、Q51），用在刊登詳細頁與公開評價頁。
+    rating：`orders.services.rating_summary()` 的結果。
+{% endcomment %}
+{% if rating.count %}
+    平均 {{ rating.average }} 顆星（{{ rating.count }} 則評價）
+{% else %}
+    尚無評價
+{% endif %}
