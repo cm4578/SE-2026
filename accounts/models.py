@@ -98,7 +98,7 @@ class User(AbstractUser):
         return "已刪除的使用者" if self.is_deleted else self.nickname
 
     def can_trade(self) -> bool:
-        """停權與刪除申請只限制新交易，既有訂單照常處理。"""
+        """停權與刪除申請限制新交易，既有訂單照常處理；停權期間另外不能評價（Q125）。"""
         return (
             self.email_verified
             and not self.is_suspended

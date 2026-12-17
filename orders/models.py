@@ -66,6 +66,34 @@ class Order(models.Model):
         return self.listing.seller
 
 
+class Review(models.Model):
+    order = models.ForeignKey(Order, related_name="reviews", on_delete=models.PROTECT)
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, related_name="reviews_given", on_delete=models.PROTECT
+    )
+    reviewee = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        related_name="reviews_received",
+        on_delete=models.PROTECT,
+    )
+    stars = models.PositiveSmallIntegerField("星等")
+    comment = models.CharField("留言", max_length=200, blank=True)
+    created_at = models.DateTimeField("建立時間", auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order", "reviewer"], name="one_review_per_order_reviewer"
+            ),
+            models.CheckConstraint(
+                condition=Q(stars__range=(1, 5)), name="review_stars_1_to_5"
+            ),
+        ]
+
+    def __str__(self):
+        return f"訂單 {self.order_id}：{self.stars} 顆星"
+
+
 class Shipment(models.Model):
     class Status(models.TextChoices):
         SHIPPED = "已出貨", "已出貨"
