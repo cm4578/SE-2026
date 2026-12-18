@@ -3,7 +3,8 @@ import logging
 from django.contrib import admin, messages
 from django.db import DatabaseError, transaction
 from django.shortcuts import get_object_or_404, redirect
-from django.urls import path
+from django.urls import path, reverse
+from django.utils.html import format_html
 from django.views.decorators.http import require_POST
 
 from backoffice.models import AdminLog
@@ -13,6 +14,74 @@ from .models import Order, Shipment
 from .services import advance_shipment, sync_orders
 
 logger = logging.getLogger(__name__)
+
+
+@admin.register(Order)
+class OrderAdmin(admin.ModelAdmin):
+    list_display = (
+        "order_number",
+        "listing_info",
+        "buyer_info",
+        "seller_info",
+        "status",
+    )
+    readonly_fields = (*list_display, "shipment_link")
+    fields = readonly_fields
+    actions = None
+
+    def get_queryset(self, request):
+        return (
+            super()
+            .get_queryset(request)
+            .select_related("listing__book", "listing__seller", "buyer", "shipment")
+        )
+
+    def changelist_view(self, request, extra_context=None):
+        if request.method == "GET" and self.has_view_or_change_permission(request):
+            sync_orders(Order.objects.all())
+        return super().changelist_view(request, extra_context)
+
+    def change_view(self, request, object_id, form_url="", extra_context=None):
+        if (
+            request.method == "GET"
+            and object_id.isdecimal()
+            and self.has_view_or_change_permission(request)
+        ):
+            sync_orders(Order.objects.filter(pk=object_id))
+        return super().change_view(request, object_id, form_url, extra_context)
+
+    @admin.display(description="訂單編號")
+    def order_number(self, obj):
+        return obj.pk
+
+    @admin.display(description="刊登")
+    def listing_info(self, obj):
+        return f"{obj.listing.book.title}（編號 {obj.listing_id}）"
+
+    @admin.display(description="買家")
+    def buyer_info(self, obj):
+        return f"{obj.buyer.display_name}（編號 {obj.buyer_id}）"
+
+    @admin.display(description="賣家")
+    def seller_info(self, obj):
+        return f"{obj.seller.display_name}（編號 {obj.seller.pk}）"
+
+    @admin.display(description="物流")
+    def shipment_link(self, obj):
+        shipment = getattr(obj, "shipment", None)
+        if shipment is None:
+            return None
+        url = reverse("admin:orders_shipment_change", args=[shipment.pk])
+        return format_html('<a href="{}">物流編號 {}</a>', url, shipment.pk)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(Shipment)

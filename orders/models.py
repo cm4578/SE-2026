@@ -48,6 +48,8 @@ class Order(models.Model):
     cancelled_at = models.DateTimeField("取消時間", null=True, blank=True)
 
     class Meta:
+        verbose_name = "訂單"
+        verbose_name_plural = "訂單"
         constraints = [
             # 同一筆刊登同時最多一筆進行中的訂單；取消後刊登可以再賣。
             models.UniqueConstraint(
