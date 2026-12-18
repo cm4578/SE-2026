@@ -13,5 +13,11 @@ urlpatterns = [
         "<int:pk>/confirm-receipt/", views.order_confirm_receipt, name="confirm_receipt"
     ),
     path("<int:pk>/cancel/", views.order_cancel, name="cancel"),
+    path("<int:pk>/dispute/", views.order_dispute, name="dispute"),
+    path(
+        "<int:pk>/dispute/response/",
+        views.order_dispute_response,
+        name="dispute_response",
+    ),
     path("<int:pk>/review/", views.order_review, name="review"),
 ]

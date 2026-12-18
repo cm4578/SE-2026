@@ -127,3 +127,29 @@ class Shipment(models.Model):
         if self.status == self.Status.IN_TRANSIT:
             return self.Status.PICKED_UP
         return None
+
+
+class Dispute(models.Model):
+    order = models.OneToOneField(
+        Order, related_name="dispute", on_delete=models.PROTECT
+    )
+    reason = models.CharField("爭議原因", max_length=200)
+    seller_response = models.CharField("賣家回應", max_length=200, blank=True)
+    created_at = models.DateTimeField("開案時間", auto_now_add=True)
+    responded_at = models.DateTimeField("賣家回應時間", null=True, blank=True)
+
+    def __str__(self):
+        return f"訂單 {self.order_id} 的書況爭議"
+
+
+class DisputePhoto(models.Model):
+    dispute = models.ForeignKey(
+        Dispute, related_name="photos", on_delete=models.CASCADE
+    )
+    image = models.ImageField("書況照片", upload_to="disputes/")
+
+    class Meta:
+        ordering = ["pk"]
+
+    def __str__(self):
+        return f"書況爭議 {self.dispute_id} 的照片 {self.pk}"

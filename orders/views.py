@@ -19,7 +19,13 @@ from accounts.models import RecipientInfo, User
 from catalog.models import Listing
 from config.notices import pop_notice
 
-from .forms import CancelOrderForm, OrderForm, ReviewForm
+from .forms import (
+    CancelOrderForm,
+    DisputeForm,
+    DisputeResponseForm,
+    OrderForm,
+    ReviewForm,
+)
 from .models import Order
 from .services import (
     CancellationFailed,
@@ -30,13 +36,17 @@ from .services import (
     OrderNotPendingShipment,
     OrderRejected,
     active_review_deadline,
+    can_dispute,
     cancel_order,
     cancellation_source,
     confirm_receipt,
     my_orders,
+    open_dispute,
     place_order,
     rating_summary,
+    receipt_deadline,
     received_reviews,
+    respond_to_dispute,
     ship_order,
     submit_review,
     sync_orders,
@@ -128,14 +138,27 @@ def order_detail(request, pk):
     return render_order_detail(request, pk, CancelOrderForm())
 
 
-def render_order_detail(request, pk, cancel_form, review_form=None):
+def render_order_detail(
+    request, pk, cancel_form, review_form=None, dispute_form=None, response_form=None
+):
     orders = my_orders(request.user).filter(pk=pk)
     sync_orders(orders)
     order = get_object_or_404(
-        orders.select_related("listing__book", "listing__seller", "buyer", "shipment")
+        orders.select_related(
+            "listing__book", "listing__seller", "buyer", "shipment", "dispute"
+        )
     )
     if cancel_form.errors and order.status != Order.Status.PENDING_SHIPMENT:
         return redirect_cancel_not_pending(request, pk)
+    is_buyer = request.user.pk == order.buyer_id
+    if is_buyer and can_dispute(order):
+        dispute_form = dispute_form or DisputeForm()
+    elif dispute_form:
+        return dispute_unavailable(request, pk)
+    if not is_buyer and can_respond(order):
+        response_form = response_form or DisputeResponseForm()
+    elif response_form:
+        return response_unavailable(request, pk)
     deadline = active_review_deadline(order, request.user)
     review = None
     if order.status == Order.Status.COMPLETED:
@@ -144,18 +167,22 @@ def render_order_detail(request, pk, cancel_form, review_form=None):
         review_form = review_form or ReviewForm()
     elif review_form is not None:
         return redirect_review_unavailable(request, pk)
+    shipment = getattr(order, "shipment", None)
     return render(
         request,
         "orders/detail.html",
         {
             "order": order,
-            "is_buyer": request.user.pk == order.buyer_id,
+            "is_buyer": is_buyer,
+            "dispute_form": dispute_form,
+            "response_form": response_form,
             "cancel_form": cancel_form,
             "review_form": review_form,
             "review": review,
             "review_deadline": deadline,
             "photo": order.listing.photos.first(),
-            "shipment": getattr(order, "shipment", None),
+            "shipment": shipment,
+            "receipt_deadline": shipment and receipt_deadline(shipment),
             "notice": pop_notice(request, order_notice_tag(order.pk)),
             "nav_current": "orders",
         },
@@ -325,6 +352,13 @@ def redirect_review_unavailable(request, pk):
     return redirect("orders:detail", pk=pk)
 
 
+def dispute_unavailable(request, pk):
+    messages.error(
+        request, "這筆訂單目前無法提出書況爭議。", extra_tags=order_notice_tag(pk)
+    )
+    return redirect("orders:detail", pk=pk)
+
+
 @login_required_to_detail
 @require_POST
 def order_review(request, pk):
@@ -343,4 +377,69 @@ def order_review(request, pk):
         messages.error(request, "送出評價失敗，請稍後再試。", extra_tags=tag)
     else:
         messages.success(request, "已送出評價", extra_tags=tag)
+    return redirect("orders:detail", pk=pk)
+
+
+@login_required_to_detail
+@require_POST
+def order_dispute(request, pk):
+    tag = order_notice_tag(pk)
+    orders = Order.objects.filter(pk=pk, buyer=request.user)
+    try:
+        sync_orders(orders)
+        order = get_object_or_404(orders.select_related("shipment", "dispute"))
+        if not can_dispute(order):
+            return dispute_unavailable(request, pk)
+        form = DisputeForm(request.POST, request.FILES)
+        if not form.is_valid():
+            return render_order_detail(
+                request, pk, CancelOrderForm(), dispute_form=form
+            )
+        if not open_dispute(order, **form.cleaned_data):
+            return dispute_unavailable(request, pk)
+    except (DatabaseError, OSError):
+        logger.exception("訂單 %s 提出書況爭議失敗", pk)
+        messages.error(request, "提出書況爭議失敗，請稍後再試。", extra_tags=tag)
+    else:
+        messages.success(request, "已提出書況爭議", extra_tags=tag)
+    return redirect("orders:detail", pk=pk)
+
+
+def can_respond(order):
+    return (
+        order.status == Order.Status.DISPUTED
+        and hasattr(order, "dispute")
+        and not order.dispute.seller_response
+    )
+
+
+def response_unavailable(request, pk):
+    messages.error(
+        request, "這筆訂單目前無法回應書況爭議。", extra_tags=order_notice_tag(pk)
+    )
+    return redirect("orders:detail", pk=pk)
+
+
+@login_required_to_detail
+@require_POST
+def order_dispute_response(request, pk):
+    tag = order_notice_tag(pk)
+    try:
+        order = get_object_or_404(
+            Order.objects.select_related("dispute"), pk=pk, listing__seller=request.user
+        )
+        if not can_respond(order):
+            return response_unavailable(request, pk)
+        form = DisputeResponseForm(request.POST)
+        if not form.is_valid():
+            return render_order_detail(
+                request, pk, CancelOrderForm(), response_form=form
+            )
+        if not respond_to_dispute(order, form.cleaned_data["response"]):
+            return response_unavailable(request, pk)
+    except DatabaseError:
+        logger.exception("訂單 %s 回應書況爭議失敗", pk)
+        messages.error(request, "回應書況爭議失敗，請稍後再試。", extra_tags=tag)
+    else:
+        messages.success(request, "已回應書況爭議", extra_tags=tag)
     return redirect("orders:detail", pk=pk)

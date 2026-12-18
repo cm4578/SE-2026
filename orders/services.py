@@ -11,7 +11,7 @@ from django.utils import timezone
 from accounts.models import User
 from catalog.models import Listing
 
-from .models import Order, Review, Shipment
+from .models import Dispute, DisputePhoto, Order, Review, Shipment
 
 logger = logging.getLogger(__name__)
 
@@ -370,3 +370,53 @@ def confirm_receipt(order: Order) -> bool:
         and order.completed_at is not None
         and order.completed_at < deadline
     )
+
+
+def can_dispute(order: Order) -> bool:
+    if order.status != Order.Status.AWAITING_RECEIPT or not hasattr(order, "shipment"):
+        return False
+    deadline = receipt_deadline(order.shipment)
+    return (
+        deadline is not None
+        and timezone.now() < deadline
+        and not hasattr(order, "dispute")
+    )
+
+
+def open_dispute(order: Order, *, reason: str, photos: list) -> bool:
+    saved = []
+    try:
+        with transaction.atomic():
+            cutoff = timezone.now() - timedelta(
+                hours=settings.RECEIPT_CONFIRMATION_HOURS
+            )
+            eligible = Order.objects.filter(
+                pk=order.pk,
+                status=Order.Status.AWAITING_RECEIPT,
+                shipment__picked_up_at__gt=cutoff,
+                dispute__isnull=True,
+            )
+            if not eligible.update(status=Order.Status.DISPUTED):
+                return False
+            dispute = Dispute.objects.create(order=order, reason=reason)
+            for upload in photos:
+                photo = DisputePhoto(dispute=dispute)
+                photo.image.save(upload.name, upload, save=False)
+                saved.append(photo.image)
+                photo.save()
+    except Exception:
+        # 檔案儲存不會跟著資料庫回滾。
+        for image in saved:
+            try:
+                image.delete(save=False)
+            except OSError:
+                logger.exception("訂單 %s 清除爭議照片失敗", order.pk)
+        raise
+    return True
+
+
+def respond_to_dispute(order: Order, response: str) -> bool:
+    pending = Dispute.objects.filter(
+        order=order, order__status=Order.Status.DISPUTED, seller_response=""
+    )
+    return bool(pending.update(seller_response=response, responded_at=timezone.now()))
