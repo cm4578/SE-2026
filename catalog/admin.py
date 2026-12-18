@@ -49,7 +49,13 @@ class CategoryAdmin(admin.ModelAdmin):
 
 @admin.register(Listing)
 class ListingAdmin(admin.ModelAdmin):
-    list_display = ("title", "seller_info", "status", "admin_restricted")
+    list_display = (
+        "listing_number",
+        "title",
+        "seller_info",
+        "status",
+        "admin_restricted",
+    )
     list_select_related = ("book", "seller")
     readonly_fields = (*list_display, "admin_removal_reason")
     fields = readonly_fields
@@ -59,6 +65,10 @@ class ListingAdmin(admin.ModelAdmin):
         if request.method == "GET" and self.has_view_or_change_permission(request):
             sync_orders(Order.objects.all())
         return super().changelist_view(request, extra_context)
+
+    @admin.display(description="刊登編號")
+    def listing_number(self, obj):
+        return obj.pk
 
     @admin.display(description="書名")
     def title(self, obj):
