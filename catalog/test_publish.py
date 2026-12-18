@@ -629,7 +629,7 @@ class PublishTests(TestCase):
             delete(name)
 
         with (
-            self.assertLogs("catalog.views", level="ERROR"),
+            self.assertLogs("catalog.images", level="ERROR"),
             patch.object(default_storage, "save", side_effect=fail_write),
             patch.object(default_storage, "delete", side_effect=fail_first_delete),
         ):
