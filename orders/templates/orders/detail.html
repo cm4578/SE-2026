@@ -114,9 +114,11 @@
                 {% url 'catalog:listing_detail' order.listing.pk as listing_url %}
                 <div class="mt-4">
                     {% if is_buyer %}
-                        {% include "orders/book.html" with listing=order.listing party="賣家" name=order.listing.seller.display_name url=listing_url %}
+                        {% url 'reviews:user' order.listing.seller_id as party_url %}
+                        {% include "orders/book.html" with listing=order.listing party="賣家" name=order.listing.seller.display_name url=listing_url party_url=party_url %}
                     {% else %}
-                        {% include "orders/book.html" with listing=order.listing party="買家" name=order.buyer.display_name url=listing_url %}
+                        {% url 'reviews:user' order.buyer_id as party_url %}
+                        {% include "orders/book.html" with listing=order.listing party="買家" name=order.buyer.display_name url=listing_url party_url=party_url %}
                     {% endif %}
                 </div>
             </section>

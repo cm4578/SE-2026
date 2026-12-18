@@ -2,7 +2,10 @@
          aria-labelledby="review-title">
     {% if review %}
         <h2 id="review-title" class="text-base font-bold text-heading">我送出的評價</h2>
-        <p class="mt-4 font-medium text-heading">{{ review.stars }} 顆星</p>
+        <p class="mt-4 flex">
+            {% include "orders/stars.html" with value=review.stars %}
+            <span class="sr-only">{{ review.stars }} 顆星</span>
+        </p>
         {% if review.comment %}<p class="mt-2 text-body wrap-anywhere">{{ review.comment }}</p>{% endif %}
     {% else %}
         <h2 id="review-title" class="text-base font-bold text-heading">
