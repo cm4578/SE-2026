@@ -1,4 +1,3 @@
-import logging
 from math import ceil
 
 from django.contrib import messages
@@ -26,8 +25,6 @@ from .forms import (
 )
 from .images import delete_images, image_transaction, store_image
 from .models import CONDITION_GRADES, PAYMENT, SHIPPING, Book, Listing
-
-logger = logging.getLogger(__name__)
 
 HOME_PAGE_SIZE = 12
 LISTING_FIELDS = ("condition", "notes", "price", "payment", "shipping")
