@@ -1,0 +1,40 @@
+{% extends "admin/change_form.html" %}
+{% block submit_buttons_bottom %}
+    {% if not ruling_form %}{{ block.super }}{% endif %}
+{% endblock %}
+{% block content %}
+    {{ block.super }}
+    {% if ruling_form %}
+        <form method="post"
+              action="{% url 'admin:orders_dispute_resolve' original.pk %}"
+              id="ruling_form"
+              class="clear">
+            {% csrf_token %}
+            <fieldset class="module aligned" aria-labelledby="ruling-heading">
+                <h2 id="ruling-heading" class="fieldset-heading">裁決</h2>
+                <div class="description">
+                    賣家有理時訂單完成，刊登變成「已售出」；買家有理時訂單取消，刊登變成「已下架」，賣家取回書後可以自行重新上架。裁決後賣家就不能再回應，送出後不能修改。
+                </div>
+                <div class="form-row field-ruling">
+                    <fieldset>
+                        {{ ruling_form.ruling.legend_tag }}
+                        <div class="flex-container">{{ ruling_form.ruling }}</div>
+                    </fieldset>
+                </div>
+                <div class="form-row field-reason">
+                    <div class="flex-container">
+                        {{ ruling_form.reason.label_tag }}
+                        <div class="help" id="{{ ruling_form.reason.auto_id }}_helptext">
+                            <div>{{ ruling_form.reason.help_text }}</div>
+                        </div>
+                        {{ ruling_form.reason }}
+                    </div>
+                </div>
+            </fieldset>
+            <div class="submit-row">
+                <input type="submit" class="default" value="送出裁決">
+                <a href="{% url 'admin:orders_dispute_changelist' %}" class="closelink">關閉</a>
+            </div>
+        </form>
+    {% endif %}
+{% endblock %}

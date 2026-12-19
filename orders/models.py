@@ -132,6 +132,10 @@ class Shipment(models.Model):
 
 
 class Dispute(models.Model):
+    class Ruling(models.TextChoices):
+        SELLER = "賣家有理", "賣家有理"
+        BUYER = "買家有理", "買家有理"
+
     order = models.OneToOneField(
         Order, related_name="dispute", on_delete=models.PROTECT
     )
@@ -139,6 +143,15 @@ class Dispute(models.Model):
     seller_response = models.CharField("賣家回應", max_length=200, blank=True)
     created_at = models.DateTimeField("開案時間", auto_now_add=True)
     responded_at = models.DateTimeField("賣家回應時間", null=True, blank=True)
+    ruling = models.CharField(
+        "裁決結果", max_length=4, choices=Ruling.choices, blank=True
+    )
+    ruling_reason = models.CharField("裁決理由", max_length=200, blank=True)
+    ruled_at = models.DateTimeField("裁決時間", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "書況爭議"
+        verbose_name_plural = "書況爭議"
 
     def __str__(self):
         return f"訂單 {self.order_id} 的書況爭議"
