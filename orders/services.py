@@ -415,6 +415,43 @@ def open_dispute(order: Order, *, reason: str, photos: list) -> bool:
     return True
 
 
+class RulingFailed(Exception):
+    """爭議或刊登的狀態和訂單對不上，整筆裁決必須撤回。"""
+
+
+# 裁決結果對應的訂單與刊登狀態（Q47、F3）。
+RULING_OUTCOMES = {
+    Dispute.Ruling.SELLER: (Order.Status.COMPLETED, "已售出"),
+    Dispute.Ruling.BUYER: (Order.Status.CANCELLED, "已下架"),
+}
+
+
+def resolve_dispute(dispute: Dispute, ruling: str, reason: str) -> str | None:
+    """結束「爭議處理中」的訂單，回傳新的訂單狀態。
+
+    已裁決或訂單已不在爭議中時回傳 None。買家有理時刊登改成「已下架」，
+    不加管理員下架限制，賣家取回書後可以自行重新上架（F3、Q40）。
+    """
+    order_status, listing_status = RULING_OUTCOMES[ruling]
+    now = timezone.now()
+    ended_at = "completed_at" if ruling == Dispute.Ruling.SELLER else "cancelled_at"
+    with transaction.atomic():
+        ended = Order.objects.filter(
+            pk=dispute.order_id, status=Order.Status.DISPUTED
+        ).update(status=order_status, **{ended_at: now})
+        if not ended:
+            return None
+        ruled = Dispute.objects.filter(pk=dispute.pk, ruling="").update(
+            ruling=ruling, ruling_reason=reason, ruled_at=now
+        )
+        listing = Listing.objects.filter(
+            pk=dispute.order.listing_id, status="交易中"
+        ).update(status=listing_status)
+        if not (ruled and listing):
+            raise RulingFailed
+    return order_status
+
+
 def respond_to_dispute(order: Order, response: str) -> bool:
     pending = Dispute.objects.filter(
         order=order, order__status=Order.Status.DISPUTED, seller_response=""

@@ -61,7 +61,20 @@
             </form>
         {% else %}
             <h3 class="mt-4 font-medium text-heading">賣家回應</h3>
-            <p class="mt-2 wrap-anywhere text-body">{{ order.dispute.seller_response|default:"賣家尚未回應。" }}</p>
+            {% if order.dispute.seller_response %}
+                <p class="mt-2 wrap-anywhere text-body">{{ order.dispute.seller_response }}</p>
+            {% elif order.dispute.ruling %}
+                <p class="mt-2 text-body">賣家未在裁決前回應。</p>
+            {% else %}
+                <p class="mt-2 text-body">賣家尚未回應。</p>
+            {% endif %}
+        {% endif %}
+        {% if order.dispute.ruling %}
+            <h3 class="mt-4 font-medium text-heading">裁決結果</h3>
+            <p class="mt-2 text-body">{{ order.dispute.ruling }}</p>
+            <h3 class="mt-4 font-medium text-heading">裁決理由</h3>
+            <p class="mt-2 wrap-anywhere text-body">{{ order.dispute.ruling_reason }}</p>
+            <p class="mt-2 text-sm text-body-subtle tabular-nums">裁決時間：{{ order.dispute.ruled_at|date:"Y/m/d H:i" }}</p>
         {% endif %}
     {% endif %}
 </section>

@@ -3,6 +3,8 @@ from django.core.validators import RegexValidator
 
 from catalog.forms import PhotosField
 
+from .models import Dispute
+
 PHONE_ERROR = "手機號碼要是 09 開頭的 10 碼數字"
 
 # 物流方式需要的收件欄位（F1）。沒選到的欄位清空，不保存（#21 跨 Story 品質要求）。
@@ -99,4 +101,26 @@ class DisputeForm(forms.Form):
 class DisputeResponseForm(forms.Form):
     response = forms.CharField(
         label="賣家回應", max_length=200, error_messages={"required": "請填寫賣家回應"}
+    )
+
+
+class DisputeRulingForm(forms.Form):
+    ruling = forms.ChoiceField(
+        label="裁決結果",
+        choices=Dispute.Ruling.choices,
+        widget=forms.RadioSelect,
+        error_messages={
+            "required": "請選擇裁決結果。",
+            "invalid_choice": "請選擇賣家有理或買家有理。",
+        },
+    )
+    reason = forms.CharField(
+        label="裁決理由",
+        max_length=200,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="最多 200 字。買賣雙方會在訂單詳情看到裁決結果與理由。",
+        error_messages={
+            "required": "請填寫裁決理由。",
+            "max_length": "裁決理由最多 200 字。",
+        },
     )
