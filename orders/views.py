@@ -140,13 +140,7 @@ def order_detail(request, pk):
 def render_order_detail(
     request, pk, cancel_form, review_form=None, dispute_form=None, response_form=None
 ):
-    orders = my_orders(request.user).filter(pk=pk)
-    sync_orders(orders)
-    order = get_object_or_404(
-        orders.select_related(
-            "listing__book", "listing__seller", "buyer", "shipment", "dispute"
-        )
-    )
+    order = get_my_orders(request, pk)
     if cancel_form.errors and order.status != Order.Status.PENDING_SHIPMENT:
         return redirect_cancel_not_pending(request, pk)
     is_buyer = request.user.pk == order.buyer_id
@@ -159,9 +153,7 @@ def render_order_detail(
     elif response_form:
         return response_unavailable(request, pk)
     deadline = active_review_deadline(order, request.user)
-    review = None
-    if order.status == Order.Status.COMPLETED:
-        review = order.reviews.filter(reviewer=request.user).first()
+    review = get_own_review(request, order)
     if deadline and not review:
         review_form = review_form or ReviewForm()
     elif review_form is not None:
@@ -186,6 +178,24 @@ def render_order_detail(
             "nav_current": "orders",
         },
     )
+
+
+def get_own_review(request, order):
+    review = None
+    if order.status == Order.Status.COMPLETED:
+        review = order.reviews.filter(reviewer=request.user).first()
+    return review
+
+
+def get_my_orders(request, pk):
+    orders = my_orders(request.user).filter(pk=pk)
+    sync_orders(orders)
+    order = get_object_or_404(
+        orders.select_related(
+            "listing__book", "listing__seller", "buyer", "shipment", "dispute"
+        )
+    )
+    return order
 
 
 def requested_page(value) -> int:
