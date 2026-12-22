@@ -9,8 +9,12 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "coverage==7.18.0",
     "djlint==1.54.2",
     "git-cliff==2.14.2",
+    "mutmut==3.10.0",
+    "pytest==9.2.0",
+    "pytest-django==4.14.0",
     "ruff==0.17.6",
 ]
 
@@ -24,11 +28,28 @@ extend-exclude = ["**/migrations/**"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "DJ"]
 
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+# 和 `manage.py test` 一樣收 `test*.py`，pytest 預設收不到 `tests.py`。
+python_files = ["test*.py"]
+# 前面是 pytest 的預設值，加上 mutmut 的工作目錄，避免重複收到複製過去的測試。
+norecursedirs = ["*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}", "mutants"]
+
+[tool.coverage.run]
+source = ["orders"]
+omit = ["orders/test*.py", "orders/migrations/*"]
+
+[tool.mutmut]
+source_paths = ["orders"]
+do_not_mutate = ["orders/test*.py", "orders/migrations/*"]
+# `orders` 執行測試時會用到的其他 app、設定與樣板。
+also_copy = ["accounts", "backoffice", "catalog", "config", "manage.py", "static", "templates"]
+
 [tool.djlint]
 profile = "django"
 indent = 4
-# 只檢查專案與各 app 的 templates/，略過 docs/、static/ 和 media/。
+# 只檢查專案與各 app 的 templates/，略過 docs/、static/、media/ 和 mutants/。
 extend_exclude = [
-    '^/?(?:docs|static|media)',
+    '^/?(?:docs|static|media|mutants)',
     '^(?!/?(?:[^/]+/)?templates/).+',
 ]
