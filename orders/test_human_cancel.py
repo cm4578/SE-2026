@@ -23,7 +23,10 @@ class CancelOrderTest(OrderTestData):
 
     def test_cancel_order_successful_of_not_empty_enter(self):
         seller_buyer_list = [self.seller, self.buyer]
-        seller_buyer_source_list = [Order.CancellationSource.SELLER, Order.CancellationSource.BUYER]
+        seller_buyer_source_list = [
+            Order.CancellationSource.SELLER,
+            Order.CancellationSource.BUYER,
+        ]
         reason = "測試取消"
 
         for i in range(len(seller_buyer_list)):
