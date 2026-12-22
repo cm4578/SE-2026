@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta
+
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
@@ -129,6 +131,12 @@ class Shipment(models.Model):
         if self.status == self.Status.IN_TRANSIT:
             return self.Status.PICKED_UP
         return None
+
+    @property
+    def receipt_deadline(self) -> datetime | None:
+        if self.picked_up_at is None:
+            return None
+        return self.picked_up_at + timedelta(hours=settings.RECEIPT_CONFIRMATION_HOURS)
 
 
 class Dispute(models.Model):

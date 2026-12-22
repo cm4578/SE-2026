@@ -312,9 +312,8 @@ def sync_shipments(
 
 
 def receipt_deadline(shipment: Shipment) -> datetime | None:
-    if shipment.picked_up_at is None:
-        return None
-    return shipment.picked_up_at + timedelta(hours=settings.RECEIPT_CONFIRMATION_HOURS)
+    """轉呼叫 `Shipment.receipt_deadline`，保留給直接呼叫它的測試。"""
+    return shipment.receipt_deadline
 
 
 class CompletionFailed(Exception):
@@ -346,7 +345,7 @@ def sync_orders(orders: QuerySet[Order], *, now: datetime | None = None) -> None
     ).select_related("shipment")
     for order in due.only("listing_id", "shipment__picked_up_at"):
         try:
-            _complete_order(order, receipt_deadline(order.shipment))
+            _complete_order(order, order.shipment.receipt_deadline)
         except CompletionFailed:
             logger.exception(
                 "訂單 %s 自動完成失敗，刊登 %s 無法改為已售出",
@@ -359,7 +358,7 @@ def confirm_receipt(order: Order) -> bool:
     """回傳買家是否已手動確認，含重複送出。"""
     if not hasattr(order, "shipment"):
         return False
-    deadline = receipt_deadline(order.shipment)
+    deadline = order.shipment.receipt_deadline
     if deadline is None:
         return False
     if order.status == Order.Status.AWAITING_RECEIPT:
@@ -376,7 +375,7 @@ def confirm_receipt(order: Order) -> bool:
 def can_dispute(order: Order) -> bool:
     if order.status != Order.Status.AWAITING_RECEIPT or not hasattr(order, "shipment"):
         return False
-    deadline = receipt_deadline(order.shipment)
+    deadline = order.shipment.receipt_deadline
     return (
         deadline is not None
         and timezone.now() < deadline
