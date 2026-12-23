@@ -1,5 +1,120 @@
 # 更新紀錄
 
+## v0.3.0
+
+### 新功能
+
+- 新增後台操作紀錄的資料表 [#32](https://github.com/cm4578/SE-2026/issues/32)
+- 新增寫入後台操作紀錄的函式 [#32](https://github.com/cm4578/SE-2026/issues/32)
+- 管理員可以在後台唯讀查看操作紀錄 [#32](https://github.com/cm4578/SE-2026/issues/32)
+- 後台刪除帳號時留下操作紀錄 [#32](https://github.com/cm4578/SE-2026/issues/32)
+- 後台啟用或停用帳號時留下操作紀錄 [#32](https://github.com/cm4578/SE-2026/issues/32)
+- 新增出貨、物流與收貨確認的期限設定 [#25](https://github.com/cm4578/SE-2026/issues/25)
+- 物流依原出貨時間推進並連動取貨 [#25](https://github.com/cm4578/SE-2026/issues/25)
+- 查看訂單時補上到期的物流轉換 [#25](https://github.com/cm4578/SE-2026/issues/25)
+- 新增我的刊登清單與私人詳情 [#17](https://github.com/cm4578/SE-2026/issues/17)
+- 讓賣家下架與重新上架自己的刊登 [#17](https://github.com/cm4578/SE-2026/issues/17)
+- 新增刊登編輯與並行更新保護 [#17](https://github.com/cm4578/SE-2026/issues/17)
+- 下單前刊登被修改時提醒買家 [#17](https://github.com/cm4578/SE-2026/issues/17)
+- 訂單新增取消方、原因與時間的紀錄 [#27](https://github.com/cm4578/SE-2026/issues/27)
+- 買賣雙方可以在待出貨時取消訂單 [#27](https://github.com/cm4578/SE-2026/issues/27)
+- 訂單詳情可以填寫原因取消並查看取消紀錄 [#27](https://github.com/cm4578/SE-2026/issues/27)
+- 取消訂單的原因限制 200 字並提示不能復原 [#27](https://github.com/cm4578/SE-2026/issues/27)
+- 管理員可以在後台更名書籍分類 [#34](https://github.com/cm4578/SE-2026/issues/34)
+- 分類更名時留下後台操作紀錄 [#34](https://github.com/cm4578/SE-2026/issues/34)
+- 分類名稱不分英文大小寫視為同名 [#34](https://github.com/cm4578/SE-2026/issues/34)
+- 新增刪除帳號申請與撤回功能 [#14](https://github.com/cm4578/SE-2026/issues/14)
+- 限制申請刪除帳號期間的新交易 [#14](https://github.com/cm4578/SE-2026/issues/14)
+- 讓管理員依有效申請刪除帳號 [#14](https://github.com/cm4578/SE-2026/issues/14)
+- 申請刪除帳號期間不能重新上架 [#14](https://github.com/cm4578/SE-2026/issues/14)
+- 刪除帳號後原 Email 可以重新註冊 [#14](https://github.com/cm4578/SE-2026/issues/14)
+- 申請刪除帳號期間仍可編輯與下架刊登 [#14](https://github.com/cm4578/SE-2026/issues/14)
+- 申請刪除帳號前先展開說明再確認 [#14](https://github.com/cm4578/SE-2026/issues/14)
+- 新增管理員下架限制並在重新上架時檢查 [#30](https://github.com/cm4578/SE-2026/issues/30)
+- 讓管理員在後台查閱、下架刊登與解除限制 [#30](https://github.com/cm4578/SE-2026/issues/30)
+- 讓賣家看到下架原因並保留每次的原因 [#30](https://github.com/cm4578/SE-2026/issues/30)
+- 依書名、作者或 ISBN 查詢公開刊登 [#19](https://github.com/cm4578/SE-2026/issues/19)
+- 首頁新增搜尋框與查無結果訊息 [#19](https://github.com/cm4578/SE-2026/issues/19)
+- 逾出貨期限的訂單由系統自動取消 [#24](https://github.com/cm4578/SE-2026/issues/24)
+- 刊登頁與後台先補上逾期取消 [#24](https://github.com/cm4578/SE-2026/issues/24)
+- 收貨確認期限到期時自動完成訂單 [#26](https://github.com/cm4578/SE-2026/issues/26)
+- 買家可以在訂單詳情確認收貨 [#26](https://github.com/cm4578/SE-2026/issues/26)
+- 新增後台唯讀物流清單與詳情 [#33](https://github.com/cm4578/SE-2026/issues/33)
+- 允許管理員逐步推進物流並留下操作紀錄 [#33](https://github.com/cm4578/SE-2026/issues/33)
+- 在後台物流清單與詳情頁顯示物流編號 [#33](https://github.com/cm4578/SE-2026/issues/33)
+- 確認收貨前先展開說明再確認 [#26](https://github.com/cm4578/SE-2026/issues/26)
+- 首頁新增分類與價格篩選 [#20](https://github.com/cm4578/SE-2026/issues/20)
+- 停權的帳號不能發起新交易 [#29](https://github.com/cm4578/SE-2026/issues/29)
+- 管理員可以在後台搜尋與停權使用者 [#29](https://github.com/cm4578/SE-2026/issues/29)
+- 下單與發布刊登優先顯示停權提示 [#29](https://github.com/cm4578/SE-2026/issues/29)
+- 後台停權前先到確認頁 [#29](https://github.com/cm4578/SE-2026/issues/29)
+- 停權的使用者每一頁都不顯示驗證 Email 橫幅 [#29](https://github.com/cm4578/SE-2026/issues/29)
+- 輸入已存在的 ISBN 時沿用平台上的書目 [#16](https://github.com/cm4578/SE-2026/issues/16)
+- 發布頁輸入 ISBN 後自動帶入書籍資料 [#16](https://github.com/cm4578/SE-2026/issues/16)
+- 平台上查不到 ISBN 時提示賣家自己填寫書籍資料 [#16](https://github.com/cm4578/SE-2026/issues/16)
+- 訂單完成後買賣雙方可以互相評價 [#37](https://github.com/cm4578/SE-2026/issues/37)
+- 新增平均星等與公開評價頁 [#38](https://github.com/cm4578/SE-2026/issues/38)
+- 改用星星顯示評價 [#38](https://github.com/cm4578/SE-2026/issues/38)
+- 買家可以提出書況爭議，賣家可以回應一次 [#35](https://github.com/cm4578/SE-2026/issues/35)
+- 新增唯讀的訂單後台 [#31](https://github.com/cm4578/SE-2026/issues/31)
+- 在後台刊登清單與詳情顯示刊登編號 [#90](https://github.com/cm4578/SE-2026/issues/90)
+- 新增後台裁決書況爭議 [#36](https://github.com/cm4578/SE-2026/issues/36)
+
+### 錯誤修正
+
+- 標記出貨遇到資料庫錯誤時回到詳情並提示失敗 [#27](https://github.com/cm4578/SE-2026/issues/27)
+- 改善重複取消、登入過期與資料庫錯誤時的處理 [#27](https://github.com/cm4578/SE-2026/issues/27)
+- 避免同時推進物流時發生資料庫鎖定衝突 [#33](https://github.com/cm4578/SE-2026/issues/33)
+- 停權確認頁的頁首路徑和使用者詳情頁一致 [#29](https://github.com/cm4578/SE-2026/issues/29)
+- 書名與分類維持 HTML 的必填屬性 [#16](https://github.com/cm4578/SE-2026/issues/16)
+- 送出期間改了 ISBN 時提示這次沒有發布 [#16](https://github.com/cm4578/SE-2026/issues/16)
+- 停權期間不能評價 [#37](https://github.com/cm4578/SE-2026/issues/37)
+- 評價期限只顯示到分鐘 [#37](https://github.com/cm4578/SE-2026/issues/37)
+- 買家的訂單狀態卡顯示收貨確認期限 [#35](https://github.com/cm4578/SE-2026/issues/35)
+- 書況爭議的照片依上傳順序顯示 [#35](https://github.com/cm4578/SE-2026/issues/35)
+
+### 重構
+
+- 抽出共用的價格欄位驗證 [#20](https://github.com/cm4578/SE-2026/issues/20)
+- 把照片的儲存與清除搬到 catalog/images.py [#99](https://github.com/cm4578/SE-2026/issues/99)
+- 書況爭議改用共用的照片儲存與清除 [#99](https://github.com/cm4578/SE-2026/issues/99)
+- 刪掉 catalog/views.py 沒有用到的記錄器 [#99](https://github.com/cm4578/SE-2026/issues/99)
+- 把收貨期限的計算搬到 `Shipment` [#106](https://github.com/cm4578/SE-2026/issues/106)
+- 把讀取自己訂單的步驟抽成 `get_my_orders` [#104](https://github.com/cm4578/SE-2026/issues/104)
+- 把找出自己評價的步驟抽成 `get_own_review` [#104](https://github.com/cm4578/SE-2026/issues/104)
+
+### 文件
+
+- 說明交易期限的環境變數與展示設定 [#25](https://github.com/cm4578/SE-2026/issues/25)
+- 依期末規格補上先寫測試與重構的流程
+- 說明期末階段與每張 Story 先寫測試的關係
+- 移除流程文件中投影片順序的解讀
+- 補上期末流程規則例外的 PO 決定連結
+
+### 建置
+
+- 新增覆蓋率與變異分數工具 [#107](https://github.com/cm4578/SE-2026/issues/107)
+
+### 格式
+
+- 用 ruff 格式化取消訂單的人寫測試 [#108](https://github.com/cm4578/SE-2026/issues/108)
+
+### 測試
+
+- 新增互相評價的驗收測試 [#37](https://github.com/cm4578/SE-2026/issues/37)
+- 補上互相評價的邊界測試 [#37](https://github.com/cm4578/SE-2026/issues/37)
+- 新增查看平均星等與公開評價的驗收測試 [#38](https://github.com/cm4578/SE-2026/issues/38)
+- 補上查看平均星等與公開評價的邊界測試 [#38](https://github.com/cm4578/SE-2026/issues/38)
+- 補上評價星星的邊界測試 [#38](https://github.com/cm4578/SE-2026/issues/38)
+- 新增提出書況爭議的驗收測試 [#35](https://github.com/cm4578/SE-2026/issues/35)
+- 補上書況爭議的邊界測試 [#35](https://github.com/cm4578/SE-2026/issues/35)
+- 新增在後台查看訂單的驗收測試 [#31](https://github.com/cm4578/SE-2026/issues/31)
+- 補上訂單後台顯示已刪除帳號的測試 [#31](https://github.com/cm4578/SE-2026/issues/31)
+- 新增後台刊登顯示刊登編號的驗收測試 [#90](https://github.com/cm4578/SE-2026/issues/90)
+- 新增在後台裁決爭議的驗收測試 [#36](https://github.com/cm4578/SE-2026/issues/36)
+- 補上裁決書況爭議的邊界測試 [#36](https://github.com/cm4578/SE-2026/issues/36)
+- 新增取消訂單的人寫測試 [#108](https://github.com/cm4578/SE-2026/issues/108)
+
 ## v0.2.0
 
 ### 新功能
