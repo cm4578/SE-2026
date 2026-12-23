@@ -19,7 +19,7 @@ class MyOrdersTestData(TestCase):
         cls.me = create_user("me@example.test", nickname="阿哲")
         cls.other = create_user("other@example.test", nickname="小林的書櫃")
         cls.stranger = create_user("stranger@example.test", nickname="路人")
-        cls.start = timezone.now() - timedelta(days=10)
+        cls.start = timezone.now() - timedelta(hours=1)
 
     def create_order(self, title, minutes, seller, buyer, **extra):
         listing = create_listing(seller, status="交易中")
@@ -180,7 +180,8 @@ class MyOrdersListTests(MyOrdersTestData):
         self.client.force_login(self.me)
         self.client.get(MY_ORDERS)
 
-        with self.assertNumQueries(5):
+        # 工作階段、使用者、逾期出貨、物流、到期收貨、總筆數、訂單含書籍、照片。
+        with self.assertNumQueries(8):
             self.client.get(MY_ORDERS)
 
     def test_guest_goes_to_login(self):

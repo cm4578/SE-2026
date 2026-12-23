@@ -1,0 +1,80 @@
+<section class="mt-8 border-t border-default pt-6"
+         aria-labelledby="dispute-title">
+    <h2 id="dispute-title" class="text-base font-bold text-heading">書況爭議</h2>
+    {% if dispute_form %}
+        <form method="post"
+              action="{% url 'orders:dispute' order.pk %}"
+              enctype="multipart/form-data"
+              class="mt-4 space-y-4"
+              novalidate>
+            {% csrf_token %}
+            {% include "includes/form_field.html" with field=dispute_form.reason type="text" autocomplete="off" maxlength=200 hint="請說明收到的書與刊登書況有何不同，最多 200 字。" %}
+            <div>
+                <label class="mb-2 block text-base font-medium text-heading"
+                       for="id_photos">書況實拍照<span class="ms-2 text-sm font-normal text-body-subtle">必填</span></label>
+                <input type="file"
+                       id="id_photos"
+                       name="photos"
+                       accept="image/jpeg,image/png,image/webp"
+                       multiple
+                       required
+                       aria-describedby="photos-hint{% if dispute_form.photos.errors %} photos-error{% endif %}"
+                       {% if dispute_form.photos.errors %}aria-invalid="true"{% endif %}
+                       class="block w-full rounded-base border bg-neutral-primary text-base text-body file:me-3 file:h-11 file:bg-neutral-tertiary file:px-3 focus:outline-2 focus:outline-brand {% if dispute_form.photos.errors %}border-danger{% else %}border-default-medium{% endif %}">
+                <p id="photos-hint" class="mt-2 text-sm text-body-subtle">請選擇 1–5 張 JPEG、PNG 或 WebP 照片，每張上限 5 MB。</p>
+                {% if dispute_form.photos.errors %}
+                    <div id="photos-error" class="mt-2 text-sm text-fg-danger" role="alert">
+                        {% for error in dispute_form.photos.errors %}<p>{{ error }}</p>{% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+            <p class="text-sm text-body-subtle"
+               id="dispute-hint">提出書況爭議後，不能修改原因或補交照片。{% if dispute_form.errors %}請重新選擇照片。{% endif %}</p>
+            <button type="submit"
+                    aria-describedby="dispute-hint"
+                    class="inline-flex h-11 w-full items-center justify-center rounded-base bg-brand px-4 font-medium text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand lg:w-auto">提出書況爭議</button>
+        </form>
+    {% else %}
+        <h3 class="mt-4 font-medium text-heading">爭議原因</h3>
+        <p class="mt-2 wrap-anywhere text-body">{{ order.dispute.reason }}</p>
+        <div class="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+            {% for item in order.dispute.photos.all %}
+                <a href="{{ item.image.url }}"
+                   class="rounded-xs focus-visible:outline-2 focus-visible:outline-brand">
+                    <img src="{{ item.image.url }}"
+                         alt="書況實拍照第 {{ forloop.counter }} 張"
+                         width="160"
+                         height="160"
+                         class="aspect-square w-full rounded-xs border border-default object-contain">
+                </a>
+            {% endfor %}
+        </div>
+        {% if response_form %}
+            <form method="post"
+                  action="{% url 'orders:dispute_response' order.pk %}"
+                  class="mt-4 space-y-4"
+                  novalidate>
+                {% csrf_token %}
+                {% include "includes/form_field.html" with field=response_form.response type="text" autocomplete="off" maxlength=200 hint="裁決前只能回應一次，最多 200 字。" %}
+                <button type="submit"
+                        class="inline-flex h-11 w-full items-center justify-center rounded-base bg-brand px-4 font-medium text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand lg:w-auto">回應書況爭議</button>
+            </form>
+        {% else %}
+            <h3 class="mt-4 font-medium text-heading">賣家回應</h3>
+            {% if order.dispute.seller_response %}
+                <p class="mt-2 wrap-anywhere text-body">{{ order.dispute.seller_response }}</p>
+            {% elif order.dispute.ruling %}
+                <p class="mt-2 text-body">賣家未在裁決前回應。</p>
+            {% else %}
+                <p class="mt-2 text-body">賣家尚未回應。</p>
+            {% endif %}
+        {% endif %}
+        {% if order.dispute.ruling %}
+            <h3 class="mt-4 font-medium text-heading">裁決結果</h3>
+            <p class="mt-2 text-body">{{ order.dispute.ruling }}</p>
+            <h3 class="mt-4 font-medium text-heading">裁決理由</h3>
+            <p class="mt-2 wrap-anywhere text-body">{{ order.dispute.ruling_reason }}</p>
+            <p class="mt-2 text-sm text-body-subtle tabular-nums">裁決時間：{{ order.dispute.ruled_at|date:"Y/m/d H:i" }}</p>
+        {% endif %}
+    {% endif %}
+</section>

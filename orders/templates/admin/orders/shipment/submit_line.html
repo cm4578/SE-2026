@@ -1,0 +1,11 @@
+{% extends "admin/submit_line.html" %}
+{% block submit-row %}
+    {% if original.next_status %}
+        <input type="hidden" name="expected_status" value="{{ original.status }}">
+        <input type="submit"
+               class="default"
+               formaction="{% url 'admin:orders_shipment_advance' original.pk %}"
+               value="推進至{{ original.next_status }}">
+    {% endif %}
+    {{ block.super }}
+{% endblock submit-row %}

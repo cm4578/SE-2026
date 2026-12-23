@@ -24,6 +24,21 @@ npm run dev
 - 若曾在這次變更前執行 `migrate`，請先備份並移走既有的 `db.sqlite3`，再執行 `migrate` 建立含自訂使用者模型的本機資料庫。
 - `SECRET_KEY` 優先讀取環境變數 `DJANGO_SECRET_KEY`，沒有設定時使用開發用金鑰，只能在本機開發使用。
 
+### 交易期限設定
+
+交易流程的期限可以用環境變數調整，沒有設定時使用下表的預設值。值可以是小數，必須大於 0。
+
+| 環境變數 | 預設值 | 單位 | 用途 |
+|---|---|---|---|
+| `SHIPPING_DEADLINE_HOURS` | 72 | 小時 | 賣家出貨期限 |
+| `SHIPMENT_TRANSIT_HOURS` | 24 | 小時 | 出貨後多久轉為「配送中」 |
+| `SHIPMENT_PICKUP_HOURS` | 48 | 小時 | 出貨後多久轉為「已取貨」 |
+| `RECEIPT_CONFIRMATION_HOURS` | 72 | 小時 | 取貨後的收貨確認期限 |
+| `REVIEW_DEADLINE_DAYS` | 14 | 天 | 評價期限 |
+
+- `SHIPMENT_PICKUP_HOURS` 必須大於 `SHIPMENT_TRANSIT_HOURS`，否則啟動時會報錯。
+- 展示時可以縮短期限，例如在 PowerShell 執行 `$env:SHIPMENT_TRANSIT_HOURS = "0.5"`、`$env:SHIPMENT_PICKUP_HOURS = "1"` 後再執行 `npm run dev`，出貨 30 分鐘後轉為「配送中」，1 小時後轉為「已取貨」。
+
 ## 開發檢查
 
 - `npm run lint` 檢查 Python、Django 模板與前端原始碼的格式及程式碼規則。

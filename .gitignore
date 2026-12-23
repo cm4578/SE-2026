@@ -7,3 +7,7 @@ db.sqlite3
 /static/css/app.css
 /static/css/files/
 /static/js/flowbite.min.js
+/.coverage
+/.coverage.*
+/.pytest_cache/
+/mutants/

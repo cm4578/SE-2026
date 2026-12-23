@@ -1,0 +1,49 @@
+<section class="mt-8 border-t border-default pt-6"
+         aria-labelledby="review-title">
+    {% if review %}
+        <h2 id="review-title" class="text-base font-bold text-heading">我送出的評價</h2>
+        <p class="mt-4 flex">
+            {% include "orders/stars.html" with value=review.stars %}
+            <span class="sr-only">{{ review.stars }} 顆星</span>
+        </p>
+        {% if review.comment %}<p class="mt-2 text-body wrap-anywhere">{{ review.comment }}</p>{% endif %}
+    {% else %}
+        <h2 id="review-title" class="text-base font-bold text-heading">
+            {% if is_buyer %}
+                評價賣家
+            {% else %}
+                評價買家
+            {% endif %}
+        </h2>
+        <p class="mt-2 text-sm text-body-subtle tabular-nums">請在 {{ review_deadline|date:"Y/m/d H:i" }} 前送出評價。</p>
+        <form action="{% url 'orders:review' order.pk %}"
+              method="post"
+              class="mt-4 space-y-4"
+              novalidate>
+            {% csrf_token %}
+            <fieldset {% if review_form.stars.errors %}aria-describedby="stars-error"{% endif %}>
+                <legend class="text-base font-medium text-heading">
+                    星等<span class="ms-2 text-sm font-normal text-body-subtle">必填</span>
+                </legend>
+                <div class="mt-2 grid grid-cols-5 gap-2">
+                    {% for option in review_form.stars %}
+                        <label class="flex min-h-11 cursor-pointer flex-col items-center justify-center gap-1 rounded-base border border-default py-2 text-sm font-medium text-heading has-checked:border-brand has-checked:bg-brand-softer has-checked:ring-1 has-checked:ring-brand sm:flex-row sm:gap-2">
+                            {{ option.tag }}
+                            <span>{{ option.choice_label }}</span>
+                        </label>
+                    {% endfor %}
+                </div>
+                {% if review_form.stars.errors %}
+                    <p id="stars-error" class="mt-2 text-sm text-fg-danger">{{ review_form.stars.errors.0 }}</p>
+                {% endif %}
+            </fieldset>
+            {% include "includes/form_field.html" with field=review_form.comment type="text" autocomplete="off" maxlength=review_form.comment.field.max_length hint="最多 200 字" %}
+            <div>
+                <p id="review-hint" class="mb-2 text-sm text-pretty text-body-subtle">星等與留言會公開，送出後不能修改。</p>
+                <button type="submit"
+                        aria-describedby="review-hint"
+                        class="inline-flex h-11 w-full items-center justify-center rounded-base border border-transparent bg-brand px-4 text-base font-medium text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none sm:w-auto">送出評價</button>
+            </div>
+        </form>
+    {% endif %}
+</section>

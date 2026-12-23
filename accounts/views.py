@@ -1,4 +1,5 @@
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from django.contrib import messages
 from django.contrib.auth import login
@@ -19,7 +20,7 @@ from config.notices import pop_notice
 
 from .emails import send_verification_email
 from .forms import LoginForm, ProfileForm, RegistrationForm
-from .models import EmailVerification, VerificationResult
+from .models import EmailVerification, User, VerificationResult
 
 # 驗證失敗時附重寄入口的結果（PO 決定 Q74）。
 RESENDABLE_RESULTS = {
@@ -120,9 +121,10 @@ def verify_email(request, token):
 @login_required
 @require_http_methods(["GET", "POST"])
 def profile(request):
+    notice = pop_notice(request, "profile")
     # Email 未驗證時不顯示表單，也不儲存（#13 驗收條件 1、2，Q97）。
     if not request.user.email_verified:
-        return render(request, "accounts/profile.html")
+        return render(request, "accounts/profile.html", {"notice": notice})
     if request.method == "POST":
         form = ProfileForm(request.POST, user=request.user)
         if form.is_valid():
@@ -135,5 +137,27 @@ def profile(request):
     return render(
         request,
         "accounts/profile.html",
-        {"form": form, "notice": pop_notice(request, "profile")},
+        {"form": form, "notice": notice},
     )
+
+
+@login_required
+@require_POST
+def request_deletion(request):
+    submitted = User.objects.filter(
+        pk=request.user.pk, is_deleted=False, deletion_request_id=None
+    ).update(deletion_request_id=uuid4())
+    if submitted:
+        messages.success(request, "已送出刪除帳號申請", extra_tags="profile")
+    return redirect("accounts:profile")
+
+
+@login_required
+@require_POST
+def withdraw_deletion(request, request_id):
+    withdrawn = User.objects.filter(
+        pk=request.user.pk, is_deleted=False, deletion_request_id=request_id
+    ).update(deletion_request_id=None)
+    if withdrawn:
+        messages.success(request, "已撤回刪除帳號申請", extra_tags="profile")
+    return redirect("accounts:profile")

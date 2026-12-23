@@ -8,13 +8,57 @@ from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from PIL import Image
 
-from .models import CONDITION_GRADES, CONDITIONS, PAYMENT, SHIPPING, Category
+from .models import CONDITION_GRADES, CONDITIONS, PAYMENT, SHIPPING, Book, Category
+
+
+class PriceField(forms.RegexField):
+    default_error_messages = {"invalid": "請填寫 0 或正整數，限用半形數字。"}
+
+    def __init__(self, **kwargs):
+        super().__init__(regex=r"^[0-9]+\Z", **kwargs)
+
+    def clean(self, value):
+        value = super().clean(value)
+        if not value:
+            return None
+        digits = value.lstrip("0") or "0"
+        # 先依位數排除過長輸入，再轉成資料庫可儲存的 64 位元整數。
+        storage_max = 2**63 - 1
+        if len(digits) > len(str(storage_max)) or int(digits) > storage_max:
+            raise ValidationError(f"{self.label}過高，超出可儲存的整數範圍。")
+        return int(digits)
+
+
+class ListingSearchForm(forms.Form):
+    q = forms.CharField(label="書名、作者或 ISBN", required=False)
+    category = forms.ModelChoiceField(
+        label="分類",
+        queryset=Category.objects.order_by("pk"),
+        required=False,
+        empty_label="全部分類",
+        error_messages={"invalid_choice": "請選擇清單中的分類。"},
+    )
+    min_price = PriceField(label="最低價", required=False)
+    max_price = PriceField(label="最高價", required=False)
+
+    def clean(self):
+        data = super().clean()
+        minimum = data.get("min_price")
+        maximum = data.get("max_price")
+        if minimum is not None and maximum is not None and minimum > maximum:
+            self.add_error("max_price", "最高價不能低於最低價。")
+            del data["min_price"]
+        return data
+
+
+def isbn_digits(value):
+    return re.sub(r"[\s-]", "", value).upper()
 
 
 def normalize_isbn(value):
     if not value:
         return None
-    digits = re.sub(r"[\s-]", "", value).upper()
+    digits = isbn_digits(value)
     if re.fullmatch(r"[0-9]{9}[0-9X]", digits):
         total = sum(
             (10 - i) * (10 if c == "X" else int(c)) for i, c in enumerate(digits)
@@ -230,13 +274,14 @@ class MultipleFileInput(forms.FileInput):
 
 class PhotosField(forms.Field):
     widget = MultipleFileInput
+    kept_count = 0
 
     def clean(self, files):
-        if not files or len(files) > 5:
+        if not 1 <= self.kept_count + len(files) <= 5:
             raise ValidationError("請選擇 1–5 張實拍照。")
         images = []
         errors = []
-        for index, file in enumerate(files, 1):
+        for index, file in enumerate(files, self.kept_count + 1):
             try:
                 images.append(validate_image(file))
             except ValidationError as exc:
@@ -267,37 +312,7 @@ class ConditionSelect(forms.RadioSelect):
         return option
 
 
-class PublishForm(forms.Form):
-    publish_id = forms.UUIDField(
-        label="發布識別碼", initial=uuid4, widget=forms.HiddenInput
-    )
-    title = forms.CharField(label="書名", max_length=100)
-    category = forms.ModelChoiceField(
-        label="分類", queryset=Category.objects.order_by("pk"), empty_label="請選擇"
-    )
-    author = forms.CharField(label="作者", max_length=100, required=False)
-    publisher = forms.CharField(label="出版社", max_length=50, required=False)
-    edition = forms.CharField(
-        label="版次",
-        max_length=20,
-        required=False,
-        help_text="例如：初版、第 3 版、修訂版",
-    )
-    isbn = forms.CharField(
-        label="ISBN",
-        max_length=20,
-        required=False,
-        help_text="可填 10 碼或 13 碼，可含連字號",
-    )
-    cover = forms.FileField(
-        label="封面圖",
-        required=False,
-        widget=forms.FileInput,
-        help_text=(
-            "JPEG、PNG 或 WebP，5 MB 以內。"
-            "這是書本的封面，和下方的實拍照不同：實拍照要拍你手上的這本書。"
-        ),
-    )
+class ListingForm(forms.Form):
     condition = forms.ChoiceField(
         label="書況", choices=CONDITIONS, widget=ConditionSelect
     )
@@ -308,9 +323,8 @@ class PublishForm(forms.Form):
         widget=forms.Textarea(attrs={"rows": 3}),
         help_text="最多 200 字。寫出書況的細節，例如：第 3 章有幾頁螢光筆畫記。",
     )
-    price = forms.RegexField(
+    price = PriceField(
         label="售價",
-        regex=r"^[0-9]+\Z",
         help_text="新台幣整數，最低 50 元",
         widget=forms.TextInput(attrs={"inputmode": "numeric"}),
         error_messages={"invalid": "請填寫最低 50 元的新台幣整數。"},
@@ -341,8 +355,84 @@ class PublishForm(forms.Form):
             if name in ("photos", "cover"):
                 field.widget.attrs["accept"] = "image/jpeg,image/png,image/webp"
 
-    def clean_isbn(self):
-        return normalize_isbn(self.cleaned_data["isbn"])
+    def clean_price(self):
+        price = self.cleaned_data["price"]
+        if price < 50:
+            raise ValidationError("售價最低 50 元")
+        return price
+
+
+class IsbnField(forms.CharField):
+    def __init__(self):
+        super().__init__(
+            label="ISBN",
+            max_length=20,
+            strip=False,
+            required=False,
+            help_text="可填 10 碼或 13 碼，可含連字號",
+        )
+
+    def clean(self, value):
+        return normalize_isbn(super().clean(value).strip())
+
+
+class PublishForm(ListingForm):
+    manual_required_fields = ("title", "category")
+    field_order = [
+        "publish_id",
+        "title",
+        "category",
+        "author",
+        "publisher",
+        "edition",
+        "isbn",
+        "cover",
+    ]
+    publish_id = forms.UUIDField(
+        label="發布識別碼", initial=uuid4, widget=forms.HiddenInput
+    )
+    title = forms.CharField(label="書名", max_length=100, required=False)
+    category = forms.ModelChoiceField(
+        label="分類",
+        queryset=Category.objects.order_by("pk"),
+        empty_label="請選擇",
+        required=False,
+    )
+    author = forms.CharField(label="作者", max_length=100, required=False)
+    publisher = forms.CharField(label="出版社", max_length=50, required=False)
+    edition = forms.CharField(
+        label="版次",
+        max_length=20,
+        required=False,
+        help_text="例如：初版、第 3 版、修訂版",
+    )
+    isbn = IsbnField()
+    cover = forms.FileField(
+        label="封面圖",
+        required=False,
+        widget=forms.FileInput,
+        help_text=(
+            "JPEG、PNG 或 WebP，5 MB 以內。"
+            "這是書本的封面，和下方的實拍照不同：實拍照要拍你手上的這本書。"
+        ),
+    )
+
+    def clean(self):
+        cleaned = super().clean()
+        isbn = cleaned.get("isbn")
+        book = (
+            Book.objects.select_related("category").filter(isbn=isbn).first()
+            if isbn
+            else None
+        )
+        if book:
+            for name in ("title", "category", "author", "publisher", "edition"):
+                cleaned[name] = getattr(book, name)
+        else:
+            for name in self.manual_required_fields:
+                if name in cleaned and not cleaned[name]:
+                    self.add_error(name, self.fields[name].error_messages["required"])
+        return cleaned
 
     def clean_cover(self):
         if len(self.files.getlist("cover")) > 1:
@@ -350,13 +440,31 @@ class PublishForm(forms.Form):
         cover = self.cleaned_data["cover"]
         return validate_image(cover) if cover else None
 
-    def clean_price(self):
-        digits = self.cleaned_data["price"].lstrip("0") or "0"
-        # 先依位數排除過長輸入，再轉成資料庫可儲存的 64 位元整數。
-        storage_max = 2**63 - 1
-        if len(digits) > len(str(storage_max)) or int(digits) > storage_max:
-            raise ValidationError("售價過高，超出可儲存的整數範圍。")
-        price = int(digits)
-        if price < 50:
-            raise ValidationError("售價最低 50 元")
-        return price
+
+class EditListingForm(ListingForm):
+    def __init__(self, *args, photos, **kwargs):
+        super().__init__(*args, **kwargs)
+        removed = set(self.data.getlist("remove_photos"))
+        self.removed = [photo for photo in photos if str(photo.pk) in removed]
+        self.kept = [photo for photo in photos if photo not in self.removed]
+        self.fields["photos"].kept_count = len(self.kept)
+
+    def clean(self):
+        if len(self.removed) != len(set(self.data.getlist("remove_photos"))):
+            raise ValidationError("實拍照已變更，請重新整理頁面。")
+        cleaned = super().clean()
+        book_fields = {
+            "book",
+            "book_id",
+            "title",
+            "author",
+            "publisher",
+            "edition",
+            "category",
+            "category_id",
+            "isbn",
+            "cover",
+        }
+        if book_fields.intersection(self.data) or "cover" in self.files:
+            raise ValidationError("無法修改書籍資料或改成另一本書。")
+        return cleaned

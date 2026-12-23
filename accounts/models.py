@@ -13,6 +13,15 @@ from django.utils import timezone
 class UserManager(BaseUserManager):
     use_in_migrations = True
 
+    def eligible_sellers(self):
+        """供條件式更新在寫入當下檢查 can_sell() 的資格。"""
+        return self.filter(
+            email_verified=True,
+            is_suspended=False,
+            deletion_request_id=None,
+            is_deleted=False,
+        )
+
     @classmethod
     def normalize_email(cls, email: str | None) -> str:
         # Email 比對不分大小寫（PO 決定 Q70），整個 Email 轉成小寫後再存入或查詢。
@@ -58,6 +67,12 @@ class User(AbstractUser):
     nickname = models.CharField("暱稱", max_length=20)
     # 不能用 is_active 表示：未驗證的帳號也要能登入（#12 驗收條件 1）。
     email_verified = models.BooleanField("Email 已驗證", default=False)
+    is_suspended = models.BooleanField("停權", default=False, editable=False)
+    # 撤回後再申請會拿到新編號，避免舊的確認頁處理到新申請。
+    deletion_request_id = models.UUIDField("刪除申請編號", null=True, editable=False)
+    is_deleted = models.BooleanField("已刪除", default=False, editable=False)
+    # 刪除後 email 換成不會重複的值，原 Email 保留在這裡（Q106）。
+    deleted_email = models.EmailField("刪除前的 Email", blank=True, editable=False)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
@@ -76,24 +91,36 @@ class User(AbstractUser):
         ]
 
     def __str__(self) -> str:
-        return self.email
+        return self.display_name if self.is_deleted else self.email
+
+    @property
+    def display_name(self) -> str:
+        return "已刪除的使用者" if self.is_deleted else self.nickname
+
+    def can_trade(self) -> bool:
+        """停權與刪除申請限制新交易，既有訂單照常處理；停權期間另外不能評價（Q125）。"""
+        return (
+            self.email_verified
+            and not self.is_suspended
+            and not self.deletion_request_id
+            and not self.is_deleted
+        )
 
     def can_sell(self) -> bool:
-        """回傳這個帳號現在能不能發布新刊登。
+        """回傳帳號能否發布新刊登或重新上架。
 
-        其他模組要判斷賣家資格時呼叫這個方法，不要直接讀帳號的欄位。
-        條件變多時只改這裡，例如之後的停權（#29）與刪除申請（#14）。
-        目前的條件只有 Email 已驗證。
+        其他模組透過這個方法判斷賣家資格，不直接讀帳號欄位。
+        資格變更時，須同步檢查 UserManager.eligible_sellers() 與 Listing.PUBLIC。
+        管理員下架限制只適用於個別刊登，由 Listing.PUBLIC 與重新上架時另行檢查。
         """
-        return self.email_verified
+        return self.can_trade()
 
     def can_buy(self) -> bool:
-        """回傳這個帳號現在能不能下單。
+        """回傳帳號能否下單。
 
-        和 `can_sell()` 一樣由其他模組呼叫，之後的停權（#29）與刪除申請（#14）
-        也加在這裡。目前的條件只有 Email 已驗證（Q54）。
+        其他模組透過這個方法判斷買家資格，不直接讀帳號欄位。
         """
-        return self.email_verified
+        return self.can_trade()
 
     def is_admin(self) -> bool:
         """回傳這個帳號是不是管理員。
@@ -136,7 +163,7 @@ class EmailVerificationManager(models.Manager):
         verification = (
             self.select_related("user").filter(token_hash=hash_token(token)).first()
         )
-        if verification is None:
+        if verification is None or verification.user.is_deleted:
             return VerificationResult.INVALID
         if verification.used_at is not None:
             return VerificationResult.USED
@@ -152,11 +179,16 @@ class EmailVerificationManager(models.Manager):
             # SQLite 會忽略 select_for_update()，改用有條件的更新，
             # 確保同時開啟同一個連結或剛好重寄時，連結只會成功使用一次。
             claimed = self.filter(
-                pk=verification.pk, used_at__isnull=True, replaced_at__isnull=True
+                pk=verification.pk,
+                user__is_deleted=False,
+                used_at__isnull=True,
+                replaced_at__isnull=True,
             ).update(used_at=now)
             if not claimed:
                 return self.verify(token)
-            User.objects.filter(pk=verification.user_id).update(email_verified=True)
+            User.objects.filter(pk=verification.user_id, is_deleted=False).update(
+                email_verified=True
+            )
         return VerificationResult.VERIFIED
 
 

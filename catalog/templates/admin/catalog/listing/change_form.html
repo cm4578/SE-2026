@@ -1,0 +1,36 @@
+{% extends "admin/change_form.html" %}
+{% block after_field_sets %}
+    {% with book=original.book %}
+        <fieldset class="module aligned">
+            <h2>書籍資料</h2>
+            <div class="form-row">作者　{{ book.author|default:"未提供" }}</div>
+            <div class="form-row">出版社　{{ book.publisher|default:"未提供" }}</div>
+            <div class="form-row">版次　{{ book.edition|default:"未提供" }}</div>
+            <div class="form-row">ISBN　{{ book.isbn|default:"未提供" }}</div>
+            <div class="form-row">分類　{{ book.category }}</div>
+            {% if book.cover %}
+                <div class="form-row"><a href="{{ book.cover.url }}">查看封面</a></div>
+            {% endif %}
+        </fieldset>
+    {% endwith %}
+    {% if original.status == "上架中" and not original.admin_restricted %}
+        <fieldset class="module aligned">
+            <div class="form-row">
+                <label class="required" for="id_reason">下架原因（必填）</label>
+                <textarea id="id_reason"
+                          name="reason"
+                          rows="3"
+                          required
+                          aria-describedby="id_reason_helptext"></textarea>
+                <div class="help" id="id_reason_helptext">賣家會看到這段原因。</div>
+            </div>
+        </fieldset>
+        <div class="submit-row">
+            <button type="submit" class="button" name="operation" value="remove">下架刊登</button>
+        </div>
+    {% elif original.status == "已下架" and original.admin_restricted %}
+        <div class="submit-row">
+            <button type="submit" class="button" name="operation" value="lift">解除下架限制</button>
+        </div>
+    {% endif %}
+{% endblock %}

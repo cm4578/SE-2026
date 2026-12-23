@@ -31,24 +31,119 @@
                             aria-describedby="ship-hint">標記出貨</button>
                     <p id="ship-hint" class="mt-2 text-sm text-pretty text-body-subtle">標記後訂單變成「運送中」，系統會自動產生託運單號。</p>
                 {% endif %}
+                <details class="group mt-6" {% if cancel_form.errors %}open{% endif %}>
+                    <summary class="flex h-11 cursor-pointer list-none items-center justify-center gap-2 rounded-base border border-default-medium bg-neutral-primary px-4 text-base font-medium text-heading hover:bg-neutral-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none">
+                        取消訂單
+                        <svg class="size-4 group-open:rotate-180"
+                             aria-hidden="true"
+                             xmlns="http://www.w3.org/2000/svg"
+                             fill="none"
+                             viewBox="0 0 24 24">
+                            <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m5 9 7 7 7-7" />
+                        </svg>
+                    </summary>
+                    <form method="post"
+                          action="{% url 'orders:cancel' order.pk %}"
+                          class="mt-4"
+                          novalidate>
+                        {% csrf_token %}
+                        {% include "includes/form_field.html" with field=cancel_form.reason type="text" autocomplete="off" maxlength=200 %}
+                        <button type="submit"
+                                class="mt-4 inline-flex h-11 w-full items-center justify-center whitespace-nowrap rounded-base border border-default-medium bg-neutral-primary px-4 text-base font-medium text-heading hover:bg-neutral-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none"
+                                aria-describedby="cancel-hint">確認取消訂單</button>
+                        <p id="cancel-hint" class="mt-2 text-sm text-pretty text-body-subtle">取消後不能復原，刊登會回到「上架中」。</p>
+                    </form>
+                </details>
             {% elif order.status == "運送中" and not is_buyer %}
                 <p class="mt-3 text-base leading-body text-pretty text-body">已標記出貨，書正在寄送。</p>
-            {% elif order.status == "訂單完成" and not is_buyer %}
-                <p class="mt-3 text-base leading-body text-pretty text-body">交易已完成。</p>
+            {% elif order.status == "待確認收貨" and is_buyer and shipment.picked_up_at %}
+                <p class="mt-3 text-base leading-body text-pretty text-body">已取貨。確認書況無誤後，按「確認收貨」。</p>
+                <p class="mt-2 text-sm text-body-subtle tabular-nums">請在 {{ receipt_deadline|date:"Y/m/d H:i" }} 前確認收貨或提出書況爭議。</p>
+                <details class="group mt-6">
+                    <summary class="flex h-11 w-full cursor-pointer list-none items-center justify-center gap-2 rounded-base border border-transparent bg-brand px-4 text-base font-medium text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none">
+                        確認收貨
+                        <svg class="size-4 group-open:rotate-180"
+                             aria-hidden="true"
+                             xmlns="http://www.w3.org/2000/svg"
+                             fill="none"
+                             viewBox="0 0 24 24">
+                            <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m5 9 7 7 7-7" />
+                        </svg>
+                    </summary>
+                    <form method="post"
+                          action="{% url 'orders:confirm_receipt' order.pk %}"
+                          class="mt-4">
+                        {% csrf_token %}
+                        <button type="submit"
+                                class="inline-flex h-11 w-full items-center justify-center whitespace-nowrap rounded-base border border-transparent bg-brand px-4 text-base font-medium text-white hover:bg-brand-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand transition-colors duration-150 motion-reduce:transition-none"
+                                aria-describedby="receipt-hint">確認已收到書</button>
+                        <p id="receipt-hint"
+                           class="mt-2 text-sm text-pretty text-body-subtle">確認後不能復原，交易完成，刊登會變成「已售出」。</p>
+                    </form>
+                </details>
+            {% elif order.status == "爭議處理中" %}
+                <p class="mt-3 text-base leading-body text-pretty text-body">
+                    {% if is_buyer %}
+                        已提出書況爭議，等管理員裁決。
+                    {% else %}
+                        買家提出書況爭議，等管理員裁決。
+                    {% endif %}
+                </p>
+            {% elif order.status == "訂單完成" %}
+                <p class="mt-3 text-base leading-body text-pretty text-body">
+                    {% if order.dispute.ruling %}書況爭議裁決賣家有理，{% endif %}交易已完成。
+                </p>
+                {% if order.completed_at %}
+                    <p class="mt-2 text-sm text-body-subtle tabular-nums">完成時間：{{ order.completed_at|date:"Y/m/d H:i" }}</p>
+                {% endif %}
+            {% elif order.status == "已取消" and order.dispute.ruling %}
+                <p class="mt-3 text-base leading-body text-pretty text-body">書況爭議裁決買家有理，訂單已取消。</p>
+                {% if not is_buyer %}
+                    <p class="mt-2 text-sm text-pretty text-body-subtle">刊登已下架。取回書後，可以在「我的刊登」重新上架。</p>
+                {% endif %}
+                <p class="mt-2 text-sm text-body-subtle tabular-nums">取消時間：{{ order.cancelled_at|date:"Y/m/d H:i" }}</p>
+            {% elif order.status == "已取消" and order.cancelled_by %}
+                {% if order.cancelled_by == "系統" %}
+                    <p class="mt-3 text-base leading-body text-pretty text-body">下單滿 72 小時仍未出貨，系統自動取消</p>
+                {% endif %}
+                <dl class="mt-4 grid grid-cols-[64px_1fr] gap-x-4 gap-y-3 text-base">
+                    {% if order.cancelled_by != "系統" %}
+                        <dt class="text-body-subtle">取消方</dt>
+                        <dd class="text-body">
+                            {{ order.get_cancelled_by_display }}
+                        </dd>
+                        <dt class="text-body-subtle">取消原因</dt>
+                        <dd class="text-body wrap-anywhere">
+                            {{ order.cancellation_reason }}
+                        </dd>
+                    {% endif %}
+                    <dt class="text-body-subtle">取消時間</dt>
+                    <dd class="text-body tabular-nums">
+                        {{ order.cancelled_at|date:"Y/m/d H:i" }}
+                    </dd>
+                </dl>
             {% endif %}
         </section>
-        <div>
+        <div class="min-w-0">
             <section aria-labelledby="book-title">
                 <h2 id="book-title" class="text-base font-bold text-heading">書籍</h2>
                 {% url 'catalog:listing_detail' order.listing.pk as listing_url %}
                 <div class="mt-4">
                     {% if is_buyer %}
-                        {% include "orders/book.html" with listing=order.listing party="賣家" name=order.listing.seller.nickname url=listing_url %}
+                        {% url 'reviews:user' order.listing.seller_id as party_url %}
+                        {% include "orders/book.html" with listing=order.listing party="賣家" name=order.listing.seller.display_name url=listing_url party_url=party_url %}
                     {% else %}
-                        {% include "orders/book.html" with listing=order.listing party="買家" name=order.buyer.nickname url=listing_url %}
+                        {% url 'reviews:user' order.buyer_id as party_url %}
+                        {% include "orders/book.html" with listing=order.listing party="買家" name=order.buyer.display_name url=listing_url party_url=party_url %}
                     {% endif %}
                 </div>
             </section>
+            {% if dispute_form or order.dispute %}
+                {% include "orders/dispute.html" %}
+            {% endif %}
+            {% if review or review_form %}
+                {% include "orders/review.html" %}
+            {% endif %}
             {% if shipment %}
                 <section class="mt-8 border-t border-default pt-6"
                          aria-labelledby="shipping-info">

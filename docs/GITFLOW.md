@@ -220,15 +220,25 @@ gh pr create --base develop --head "docs/12-訂單流程循序圖" \
 ## 關聯 Issue
 Refs #12
 
+## 測試
+- 規格測試的 commit：<commit hash；文件類 PR 寫「無」>
+- 規格測試的撰寫者：<人／agent 起草、人審查>
+- 實作前的測試結果：<例如 FAILED (errors=3)>
+- 規格測試之後沒有被 agent 修改或刪除：<是／否，否的話寫出誰改了什麼、為什麼>
+
 ## AI 使用
 - 工具／模型：<沒有使用 AI 就寫「無」>
 - AI 產出的部分：<哪些內容由 AI 起草，人修改了什麼>
+- agent PR：<是／否，是的話貼上 `agent-pr` 標籤>
+- prompt 與對話紀錄：<PR 留言的連結；不是 agent PR 寫「無」>
 - 已記錄到 Wiki「AI 使用紀錄」：<是／否>
 
 ## 審查重點
 - <希望審查者特別確認的地方>
 EOF
 ```
+
+「測試」段落的規則見 [`agile-ai-workflow.md`](agile-ai-workflow.md)「單一 Story 流程」第 6、7 步，agent PR 的定義見同一份文件的「agent PR」。
 
 - `--base` 必須明確指定。GitHub 預設分支是 `main`，省略 `--base` 會把 PR 開到 `main`。
 - PR 標題遵守 `COMMIT_CONVENTION.md` 的 header 格式，不放 issue 編號。
@@ -465,3 +475,5 @@ git push -u origin develop
 - [ ] `--base` 正確：`feature` `bugfix` `docs` 是 `develop`；`release` 與 `hotfix` 先 `main`，再 `develop`
 - [ ] PR 標題符合 commit header 格式；有對應 issue 時內文有 `Refs #N`；沒有 `Closes`、`Fixes`、`Resolves`
 - [ ] PR 內文寫明 AI 使用情形，AI 產出已經記錄到 Wiki 的「AI 使用紀錄」
+- [ ] 實作類 PR：規格測試的 commit 在實作之前，之後沒有被 agent 修改或刪除；PR #93 合併前已開始實作的 Story 見 [Q120](https://github.com/cm4578/SE-2026/wiki/PO-%E6%B1%BA%E5%AE%9A#q120-期末流程規則生效前已開始實作的-story)
+- [ ] agent PR：已貼 `agent-pr` 標籤，PR 留言附上 prompt 與對話紀錄；PR #93 合併前已開始實作的 Story 見 [Q120](https://github.com/cm4578/SE-2026/wiki/PO-%E6%B1%BA%E5%AE%9A#q120-期末流程規則生效前已開始實作的-story)

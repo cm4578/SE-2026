@@ -1,3 +1,6 @@
+from unittest.mock import patch
+
+from django.db import DatabaseError
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -123,7 +126,7 @@ class ShipViewTests(ShipTestData):
         response = self.client.get(self.detail_url)
 
         self.assertNotContains(response, self.ship_url)
-        self.assertNotContains(response, "不能復原")
+        self.assertNotContains(response, 'id="ship-modal"')
         self.assertNotContains(response, "orders/ship-modal.js")
 
     def test_seller_marks_shipped(self):
@@ -173,6 +176,22 @@ class ShipViewTests(ShipTestData):
         self.assertNotContains(response, "data-toast")
         self.assertEqual(Shipment.objects.count(), 1)
 
+    def test_ship_database_error_shows_alert(self):
+        self.client.force_login(self.seller)
+
+        with (
+            patch("orders.views.ship_order", side_effect=DatabaseError),
+            self.assertLogs("orders.views", level="ERROR"),
+        ):
+            response = self.client.post(self.ship_url, follow=True)
+
+        self.assertRedirects(response, self.detail_url)
+        self.assertContains(response, "標記出貨失敗，請稍後再試。")
+        self.assertNotContains(response, "data-toast")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.Status.PENDING_SHIPMENT)
+        self.assertFalse(Shipment.objects.exists())
+
     def test_alert_is_shown_once(self):
         ship_order(self.order, self.seller)
         self.client.force_login(self.seller)
@@ -199,7 +218,7 @@ class ShipViewTests(ShipTestData):
 
         login = reverse("accounts:login")
         self.assertRedirects(
-            response, f"{login}?next={self.ship_url}", fetch_redirect_response=False
+            response, f"{login}?next={self.detail_url}", fetch_redirect_response=False
         )
         self.assertFalse(Shipment.objects.exists())
 

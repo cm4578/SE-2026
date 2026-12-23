@@ -1,0 +1,19 @@
+{% comment %}
+    五顆星（#38）：實心書衣綠是有分數，灰框空心是沒有，平均照比例填滿。
+    value：1–5 的星等或平均；star_size：星星大小，預設 size-4（16 px）。
+    星星不給報讀軟體念，用的地方要另外寫出星等文字。
+{% endcomment %}
+{% load l10n ratings %}
+<span class="inline-flex shrink-0 gap-0.5" aria-hidden="true">
+    {% for width in value|star_widths %}
+        <svg class="{{ star_size|default:'size-4' }}" viewBox="0 0 24 24">
+            <path d="M12 2.5 14.9 9.01 21.99 9.76 16.69 14.53 18.17 21.5 12 17.94 5.83 21.5 7.31 14.53 2.01 9.76 9.1 9.01Z" class="fill-none stroke-default-medium" stroke-width="1.5" stroke-linejoin="round" />
+            {% if width %}
+                {# 內層的 svg 只顯示左邊 width 寬的範圍，用來畫填滿的部分。 #}
+                <svg width="{{ width|unlocalize }}" height="24" overflow="hidden">
+                    <path d="M12 2.5 14.9 9.01 21.99 9.76 16.69 14.53 18.17 21.5 12 17.94 5.83 21.5 7.31 14.53 2.01 9.76 9.1 9.01Z" class="fill-brand stroke-brand" stroke-width="1.5" stroke-linejoin="round" />
+                </svg>
+            {% endif %}
+        </svg>
+    {% endfor %}
+</span>
